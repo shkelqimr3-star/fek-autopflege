@@ -721,7 +721,7 @@ function LoginScreen({
                       <label className="text-sm font-bold text-steel">Einrichtungscode<input name="setupCode" type="password" required className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink dark:bg-white/5 dark:text-white"/></label>
                       <label className="text-sm font-bold text-steel">
                         Adresse
-                        <input name="address" defaultValue="Birkenstraße 5, Allmersbach im Tal" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
+                        <input name="address" defaultValue="Birkenstraße 5, 71573 Allmersbach im Tal" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
                       </label>
                       <label className="text-sm font-bold text-steel">
                         Telefon
@@ -729,7 +729,7 @@ function LoginScreen({
                       </label>
                       <label className="text-sm font-bold text-steel">
                         Firmen-E-Mail
-                        <input name="companyEmail" type="email" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
+                        <input name="companyEmail" type="email" defaultValue="f.e.k-autopflege@outlook.de" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
                       </label>
                       <label className="text-sm font-bold text-steel">
                         Website

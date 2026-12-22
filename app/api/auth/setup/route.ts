@@ -30,9 +30,9 @@ export async function POST(request: Request) {
       data: {
         companyName: body.companyName || "F.E.K Autopflege",
         logoDataUrl: body.logoDataUrl || "",
-        address: body.address || "Birkenstraße 5, Allmersbach im Tal",
+        address: body.address || "Birkenstraße 5, 71573 Allmersbach im Tal",
         phone: body.phone || "0151 68809303",
-        email: body.companyEmail || body.email || "",
+        email: body.companyEmail || "f.e.k-autopflege@outlook.de",
         website: body.website || "",
         taxNumber: body.taxNumber || "",
         vatRate: Number(body.vatRate || 19),

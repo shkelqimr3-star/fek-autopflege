@@ -19,6 +19,7 @@ Oeffentliche Terminanfragen sind ohne Login unter `/booking` erreichbar. Neue An
 ## Datenbank
 
 - Prisma Schema: `prisma/schema.prisma`
+- Initiales SQL-Schema (nur für leere Datenbank): `prisma/bootstrap.sql`
 - PostgreSQL: separate, neue Datenbank für F.E.K
 - Leerer Seed ohne Beispielkunden, mit echten Inspektionspaket-Vorlagen: `prisma/seed.ts`
 - Verbindung: `.env` nach `.env.example`. FEK_DATABASE_URL muss eine neue F.E.K-Datenbank sein. FEK_AUTH_SECRET und FEK_SETUP_CODE privat setzen. Vor Veröffentlichung Impressum, Datenschutz, Leistungen, Inhaber und Kontaktdaten prüfen.
