@@ -7,6 +7,11 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const body = await request.json();
+  if (!process.env.FEK_SETUP_CODE || body.setupCode !== process.env.FEK_SETUP_CODE) {
+    return NextResponse.json({ error: "Einrichtungscode ist ungültig." }, { status: 403 });
+  }
+  if (!process.env.FEK_AUTH_SECRET || process.env.FEK_AUTH_SECRET.length < 32) return NextResponse.json({ error: "Server noch nicht vollständig eingerichtet." }, { status: 503 });
+  if (!body.email || typeof body.password !== "string" || body.password.length < 8) return NextResponse.json({ error: "Bitte E-Mail und ein Passwort mit mindestens 8 Zeichen angeben." }, { status: 400 });
   const db = getDb();
   try {
     const users = await db.staffUser.count();
@@ -15,7 +20,7 @@ export async function POST(request: Request) {
     }
     const user = await db.staffUser.create({
       data: {
-        name: body.name || "KFZ Agani Admin",
+        name: body.name || "F.E.K Autopflege Admin",
         email: String(body.email || "").toLowerCase(),
         passwordHash: hashPassword(String(body.password || "")),
         role: "ADMIN"
@@ -23,10 +28,10 @@ export async function POST(request: Request) {
     });
     await db.companySettings.create({
       data: {
-        companyName: body.companyName || "KFZ Agani",
+        companyName: body.companyName || "F.E.K Autopflege",
         logoDataUrl: body.logoDataUrl || "",
-        address: body.address || "",
-        phone: body.phone || "",
+        address: body.address || "Birkenstraße 5, Allmersbach im Tal",
+        phone: body.phone || "0151 68809303",
         email: body.companyEmail || body.email || "",
         website: body.website || "",
         taxNumber: body.taxNumber || "",

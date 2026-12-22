@@ -15,10 +15,10 @@ export function demoData(): AppData {
     bookingRequests: [],
     staff: [],
     settings: {
-      companyName: "KFZ Agani",
+      companyName: "F.E.K Autopflege",
       logoDataUrl: "",
-      address: "",
-      phone: "",
+      address: "Birkenstraße 5, Allmersbach im Tal",
+      phone: "0151 68809303",
       email: "",
       website: "",
       taxNumber: "",

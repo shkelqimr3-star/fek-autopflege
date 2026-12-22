@@ -3,21 +3,8 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 async function main() {
-  await prisma.inspectionItem.deleteMany();
-  await prisma.inspection.deleteMany();
-  await prisma.inspectionPackage.deleteMany();
-  await prisma.reminder.deleteMany();
-  await prisma.invoiceItem.deleteMany();
-  await prisma.invoice.deleteMany();
-  await prisma.workOrderPart.deleteMany();
-  await prisma.workOrder.deleteMany();
-  await prisma.appointment.deleteMany();
-  await prisma.part.deleteMany();
-  await prisma.vehicle.deleteMany();
-  await prisma.customer.deleteMany();
-  await prisma.staffUser.deleteMany();
-
   await prisma.inspectionPackage.createMany({
+    skipDuplicates: true,
     data: [
       {
         name: "Basis Check",
@@ -40,7 +27,7 @@ async function main() {
     ]
   });
 
-  console.log("Seed fertig: leere KFZ Agani Struktur mit Inspektionspaketen, ohne Kundendemo-Daten.");
+  console.log("Inspektionspakete ergänzt. Bestehende Daten bleiben unverändert.");
 }
 
 main()

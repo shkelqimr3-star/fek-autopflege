@@ -22,7 +22,7 @@ export default function PortalPage() {
           <div className="card-body">
             <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
             <h1 className="mt-5 text-3xl font-black tracking-tight">Anfrage erfolgreich gesendet</h1>
-            <p className="mt-3 text-sm leading-6 text-steel">KFZ Agani hat Ihre Terminanfrage erhalten und meldet sich zur Bestätigung.</p>
+            <p className="mt-3 text-sm leading-6 text-steel">F.E.K Autopflege hat Ihre Terminanfrage erhalten und meldet sich zur Bestätigung.</p>
           </div>
         </section>
       </main>
@@ -56,7 +56,7 @@ export default function PortalPage() {
               <Wrench className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-xs font-black uppercase tracking-[0.18em] text-steel">KFZ Agani Kundenportal</div>
+              <div className="text-xs font-black uppercase tracking-[0.18em] text-steel">F.E.K Autopflege Kundenportal</div>
               <h1 className="text-3xl font-black tracking-tight">Termin anfragen</h1>
             </div>
           </div>
@@ -87,7 +87,7 @@ export default function PortalPage() {
 
           <label className="mt-5 flex gap-3 text-sm font-semibold text-steel">
             <input name="gdprConsent" type="checkbox" className="mt-1 h-5 w-5" required />
-            Ich stimme zu, dass KFZ Agani meine Angaben zur Bearbeitung der Terminanfrage verarbeitet.
+            Ich stimme zu, dass F.E.K Autopflege meine Angaben zur Bearbeitung der Terminanfrage verarbeitet.
           </label>
 
           {error && <div className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm font-bold text-red-700 dark:bg-red-950 dark:text-red-100">{error}</div>}

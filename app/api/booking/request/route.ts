@@ -5,6 +5,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const serviceTypes = new Set([
+  "Fahrzeugpolitur",
+  "Keramikversiegelung",
+  "KFZ-Service",
   "Ölwechsel",
   "Reifenwechsel",
   "Bremsen",
@@ -37,8 +40,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Bitte alle Pflichtfelder ausfuellen." }, { status: 400 });
   }
 
-  const db = getDb();
+  if (body.gdprConsent !== true) return NextResponse.json({ error: "Bitte bestätigen Sie den Datenschutz." }, { status: 400 });
+  let db: any;
   try {
+    db = getDb();
     const serviceType = serviceTypes.has(body.serviceType) ? body.serviceType : "Sonstiges";
     const bookingRequest = await db.portalRequest.create({
       data: {
@@ -61,7 +66,9 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ id: bookingRequest.id });
+  } catch {
+    return NextResponse.json({ error: "Online-Anfragen sind momentan nicht verfügbar. Bitte kontaktieren Sie uns telefonisch oder per WhatsApp." }, { status: 503 });
   } finally {
-    await db.$disconnect();
+    await db?.$disconnect();
   }
 }

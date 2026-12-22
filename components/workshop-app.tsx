@@ -344,7 +344,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
           setRole(dbRoleToUiRole[me.user.role] ?? "Reception");
           await refreshData();
         }
-        setNeedsSetup(!status.hasUsers);
+        setNeedsSetup(statusResponse.ok && !status.hasUsers);
       } finally {
         setAuthChecked(true);
       }
@@ -684,11 +684,11 @@ function LoginScreen({
                 <Brand />
                 <div className="mt-10 inline-flex items-center gap-2 rounded-md border border-signal/20 bg-signal/10 px-3 py-1 text-xs font-black uppercase tracking-[0.18em] text-signal">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Dealership Console
+                  Werkstatt & Fahrzeugpflege
                 </div>
-                <h1 className="mt-4 text-4xl font-black tracking-tight sm:text-6xl">WerkstattPlan</h1>
+                <h1 className="mt-4 text-4xl font-black tracking-tight sm:text-6xl">F.E.K Autopflege</h1>
                 <p className="mt-4 max-w-xl text-sm leading-6 text-steel">
-                  Minimalistische Rollenoberfläche für Annahme, Werkstatt und Verwaltung mit schnellen Touch-Aktionen.
+                  Internes System für Kunden, Termine, Fahrzeuge und Aufträge.
                 </p>
               </div>
               <button
@@ -715,16 +715,17 @@ function LoginScreen({
                     <>
                       <label className="text-sm font-bold text-steel">
                         Firmenname
-                        <input name="companyName" defaultValue="KFZ Agani" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" required />
+                        <input name="companyName" defaultValue="F.E.K Autopflege" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" required />
                       </label>
                       <LogoUploadField />
+                      <label className="text-sm font-bold text-steel">Einrichtungscode<input name="setupCode" type="password" required className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink dark:bg-white/5 dark:text-white"/></label>
                       <label className="text-sm font-bold text-steel">
                         Adresse
-                        <input name="address" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
+                        <input name="address" defaultValue="Birkenstraße 5, Allmersbach im Tal" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
                       </label>
                       <label className="text-sm font-bold text-steel">
                         Telefon
-                        <input name="phone" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
+                        <input name="phone" defaultValue="0151 68809303" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
                       </label>
                       <label className="text-sm font-bold text-steel">
                         Firmen-E-Mail
@@ -748,7 +749,7 @@ function LoginScreen({
                       </label>
                       <label className="text-sm font-bold text-steel">
                         Öffnungszeiten
-                        <input name="openingHours" placeholder="Mo-Fr ab 17:00, Sa nach Vereinbarung" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
+                        <input name="openingHours" placeholder="Nach Vereinbarung" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
                       </label>
                       <label className="flex items-center gap-3 text-sm font-bold text-steel">
                         <input name="weekendAvailability" type="checkbox" defaultChecked className="h-5 w-5" />
@@ -812,8 +813,8 @@ function Brand({ compact = false }: { compact?: boolean }) {
       </div>
       {!compact && (
         <div className="min-w-0">
-          <div className="truncate text-lg font-black leading-5 tracking-tight">WerkstattPlan</div>
-          <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-steel">by KFZ Agani</div>
+          <div className="truncate text-lg font-black leading-5 tracking-tight">F.E.K Autopflege</div>
+          <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-steel">Werkstattverwaltung</div>
         </div>
       )}
     </div>
@@ -975,7 +976,8 @@ function CreateDialog({
       fields: [
         { name: "name", label: "Name" },
         { name: "email", label: "E-Mail", type: "email" },
-        { name: "role", label: "Rolle" }
+        { name: "role", label: "Rolle" },
+        { name: "password", label: "Passwort (mind. 8 Zeichen)", type: "password" }
       ]
     }
   };
@@ -1058,7 +1060,7 @@ function Dashboard({
       <EmptyState
         icon={Gauge}
         title={`${role} Dashboard ist bereit`}
-        description="WerkstattPlan enthält keine Demo-Daten mehr. Starten Sie mit echten KFZ Agani Kunden, Fahrzeugen und Aufträgen."
+        description="WerkstattPlan enthält keine Demo-Daten mehr. Starten Sie mit echten F.E.K Autopflege Kunden, Fahrzeugen und Aufträgen."
         action={role === "Mechanic" ? "Fahrzeug Check-in öffnen" : role === "Reception" ? "Neuen Kunden anlegen" : "Erste Daten erfassen"}
         onAction={() => setActive(role === "Mechanic" ? "checkin" : "customers")}
       />
@@ -1116,7 +1118,7 @@ function Dashboard({
               <Sparkles className="h-3.5 w-3.5" />
               Service Command Center
             </div>
-            <h2 className="text-2xl font-black tracking-tight sm:text-4xl">KFZ Agani Tagessteuerung</h2>
+            <h2 className="text-2xl font-black tracking-tight sm:text-4xl">F.E.K Autopflege Tagessteuerung</h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-steel">
               Alle aktiven Vorgänge, Termine, Erinnerungen und Belege auf einer präzisen Werkstattansicht.
             </p>
@@ -1266,7 +1268,7 @@ function BookingRequestsPanel({
           {recentRequests.map((request) => {
             const contactNumber = request.whatsapp || request.phone;
             const vehicle = `${request.vehicleBrand} ${request.vehicleModel}${request.licensePlate ? ` · ${request.licensePlate}` : ""}`;
-            const message = `Hallo ${request.customerName}, vielen Dank fuer Ihre Terminanfrage bei KFZ Agani (${request.serviceType}). Wir melden uns zur Bestaetigung.`;
+            const message = `Hallo ${request.customerName}, vielen Dank fuer Ihre Terminanfrage bei F.E.K Autopflege (${request.serviceType}). Wir melden uns zur Bestaetigung.`;
             return (
               <Row key={request.id}>
                 <div className="min-w-0">
@@ -1332,7 +1334,7 @@ function Customers({ customers, onCreate, onDelete }: { customers: Customer[]; o
       <EmptyState
         icon={Users}
         title="Noch keine Kunden angelegt"
-        description="Starten Sie mit einem echten KFZ Agani Kundenprofil inklusive Kontakt, DSGVO-Status und Historie."
+        description="Starten Sie mit einem echten F.E.K Autopflege Kundenprofil inklusive Kontakt, DSGVO-Status und Historie."
         action="Neuen Kunden anlegen"
         onAction={onCreate}
       />
@@ -1557,7 +1559,7 @@ function Billing({ invoices, onCreate, onDelete }: { invoices: Invoice[]; onCrea
       <EmptyState
         icon={FileText}
         title="Noch keine Angebote oder Rechnungen"
-        description="Erstellen Sie den ersten echten Beleg mit KFZ Agani Branding, MwSt. und Zahlungsstatus."
+        description="Erstellen Sie den ersten echten Beleg mit F.E.K Autopflege Branding, MwSt. und Zahlungsstatus."
         action="Neue Rechnung erstellen"
         onAction={onCreate}
       />
@@ -1694,7 +1696,7 @@ function ReminderGrid({ reminders, onCreate, onDelete }: { reminders: Reminder[]
 
 function Communication({ customers, onCreate }: { customers: Customer[]; onCreate: () => void }) {
   const templates = [
-    "Guten Tag, Ihr Termin bei KFZ Agani ist bestätigt. Bitte bringen Sie Fahrzeugschein und Serviceheft mit.",
+    "Guten Tag, Ihr Termin bei F.E.K Autopflege ist bestätigt. Bitte bringen Sie Fahrzeugschein und Serviceheft mit.",
     "Guten Tag, die Inspektion ist abgeschlossen. Wir melden uns mit Empfehlung und Kostenübersicht.",
     "Guten Tag, Ihr Fahrzeug ist bald für Service/TÜV fällig. Sollen wir einen passenden Termin reservieren?"
   ];
@@ -1843,7 +1845,7 @@ function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave
           ))}
         </div>
       </Panel>
-      <Panel title="Betriebsdaten" action="KFZ Agani">
+      <Panel title="Betriebsdaten" action="F.E.K Autopflege">
         <div className="space-y-3 text-sm text-steel">
           <p>PDF-Belege nutzen Firmenname, Adresse, Telefon, E-Mail, Steuernummer, MwSt.-Satz und Rechnungsnummern aus diesen Einstellungen.</p>
           <p>Die SQLite-Datenbank liegt lokal unter `prisma/dev.db` und bleibt nach Neustart erhalten.</p>
@@ -1892,7 +1894,7 @@ function InspectionModule({ inspections, packages, onCreate }: { inspections: In
       <EmptyState
         icon={ClipboardCheck}
         title="Noch keine Inspektionspakete"
-        description="Legen Sie echte KFZ Agani Prüfchecklisten an, bevor Inspektionsberichte erzeugt werden."
+        description="Legen Sie echte F.E.K Autopflege Prüfchecklisten an, bevor Inspektionsberichte erzeugt werden."
         action="Inspektionspaket erstellen"
         onAction={onCreate}
       />
@@ -1926,7 +1928,7 @@ function InspectionModule({ inspections, packages, onCreate }: { inspections: In
           );
         })}
       </Grid>
-      <Panel title="Prüfberichte" action="PDF mit KFZ Agani Branding">
+      <Panel title="Prüfberichte" action="PDF mit F.E.K Autopflege Branding">
         <div className="space-y-3">
           {inspections.map((inspection) => (
             <Row key={inspection.id}>
@@ -2125,7 +2127,7 @@ function ReceptionDashboard({ data, setActive }: { data: AppData; setActive: (mo
                   <div className="font-black">{customer.name}</div>
                   <div className="text-sm text-steel">{customer.whatsapp}</div>
                 </div>
-                <a className="touch-button rounded-md border border-slate-200 px-4 py-3 text-sm font-black transition hover:border-signal hover:text-signal dark:border-white/10" href={whatsappLink(customer.whatsapp, "Guten Tag, Ihr Termin bei KFZ Agani ist bestätigt.")} target="_blank">
+                <a className="touch-button rounded-md border border-slate-200 px-4 py-3 text-sm font-black transition hover:border-signal hover:text-signal dark:border-white/10" href={whatsappLink(customer.whatsapp, "Guten Tag, Ihr Termin bei F.E.K Autopflege ist bestätigt.")} target="_blank">
                   WhatsApp
                 </a>
               </Row>

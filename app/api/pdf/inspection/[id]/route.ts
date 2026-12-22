@@ -23,7 +23,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
 
   const pdf = await renderPdf((doc) => {
     doc.rect(0, 0, 595, 96).fill("#101820");
-    doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(24).text(settings.companyName || "KFZ Agani", 50, 28);
+    doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(24).text(settings.companyName || "F.E.K Autopflege", 50, 28);
     doc.fillColor("#f5a524").fontSize(10).text("WerkstattPlan Inspektionsbericht", 52, 60);
     doc.fillColor("#ffffff").fontSize(16).text(inspection.reportNumber, 355, 36, { width: 190, align: "right" });
 

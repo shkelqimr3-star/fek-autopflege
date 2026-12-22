@@ -21,7 +21,7 @@ export async function PUT(request: Request) {
   try {
     const existing = await db.companySettings.findFirst();
     const data = {
-      companyName: body.companyName || "KFZ Agani",
+      companyName: body.companyName || "F.E.K Autopflege",
       logoDataUrl: body.logoDataUrl || "",
       address: body.address || "",
       phone: body.phone || "",

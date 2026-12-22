@@ -21,7 +21,7 @@ export async function GET() {
       doc.on("end", () => resolve(Buffer.concat(chunks)));
       doc.rect(0, 0, 595, 88).fill("#101820");
       doc.fillColor("#fff").font("Helvetica-Bold").fontSize(22).text("WerkstattPlan", 44, 28);
-      doc.fillColor("#f5a524").fontSize(9).text("KFZ Agani Arbeitsauftraege", 46, 56);
+      doc.fillColor("#f5a524").fontSize(9).text("F.E.K Autopflege Arbeitsauftraege", 46, 56);
       let y = 120;
       orders.forEach((order: any) => {
         if (y > 720) {

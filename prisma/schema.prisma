@@ -4,7 +4,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  url      = env("FEK_DATABASE_URL")
 }
 
 model Customer {
@@ -25,7 +25,7 @@ model Customer {
 
 model CompanySettings {
   id                  String   @id @default(cuid())
-  companyName         String   @default("KFZ Agani")
+  companyName         String   @default("F.E.K Autopflege")
   logoDataUrl         String?
   address             String?
   phone               String?

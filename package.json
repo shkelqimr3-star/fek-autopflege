@@ -2,7 +2,7 @@
   "name": "werkstattplan",
   "version": "1.0.0",
   "private": true,
-  "description": "Professionelle Werkstattverwaltung fuer KFZ Agani.",
+  "description": "Professionelle Werkstattverwaltung fuer F.E.K Autopflege.",
   "scripts": {
     "postinstall": "prisma generate",
     "dev": "next dev",

@@ -1,3 +1,1 @@
-import Home from "../page";
-
-export default Home;
+export { default, dynamic } from "../admin/page";

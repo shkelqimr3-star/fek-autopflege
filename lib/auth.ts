@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 
-const COOKIE_NAME = "werkstattplan_session";
-const SECRET = process.env.AUTH_SECRET || "werkstattplan-local-dev-secret-change-me";
+const COOKIE_NAME = "fek_session";
+function secret() { const key = process.env.FEK_AUTH_SECRET; if (!key || key.length < 32) throw new Error("FEK_AUTH_SECRET is missing or too short"); return key; }
 
 export type SessionUser = {
   id: string;
@@ -26,15 +26,15 @@ export function verifyPassword(password: string, stored: string) {
 
 export function signSession(user: SessionUser) {
   const payload = Buffer.from(JSON.stringify(user)).toString("base64url");
-  const signature = createHmac("sha256", SECRET).update(payload).digest("base64url");
+  const signature = createHmac("sha256", secret()).update(payload).digest("base64url");
   return `${payload}.${signature}`;
 }
 
 export function readSession(value?: string | null): SessionUser | null {
-  if (!value) return null;
+  if (!value || !process.env.FEK_AUTH_SECRET || process.env.FEK_AUTH_SECRET.length < 32) return null;
   const [payload, signature] = value.split(".");
   if (!payload || !signature) return null;
-  const expected = createHmac("sha256", SECRET).update(payload).digest("base64url");
+  const expected = createHmac("sha256", secret()).update(payload).digest("base64url");
   if (expected !== signature) return null;
   try {
     return JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as SessionUser;
@@ -44,11 +44,11 @@ export function readSession(value?: string | null): SessionUser | null {
 }
 
 export function sessionCookie(token: string) {
-  return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 12}`;
+  return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; ${process.env.NODE_ENV === "production" ? "Secure; " : ""}SameSite=Lax; Max-Age=${60 * 60 * 12}`;
 }
 
 export function clearSessionCookie() {
-  return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  return `${COOKIE_NAME}=; Path=/; HttpOnly; ${process.env.NODE_ENV === "production" ? "Secure; " : ""}SameSite=Lax; Max-Age=0`;
 }
 
 export { COOKIE_NAME };

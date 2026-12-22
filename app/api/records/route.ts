@@ -36,7 +36,7 @@ async function firstCustomer(db: any, values: Record<string, string>) {
   if (existing) return existing;
   return db.customer.create({
     data: {
-      name: values.customerName || "KFZ Agani Kunde",
+      name: values.customerName || "F.E.K Autopflege Kunde",
       phone: values.phone || "",
       whatsapp: values.phone || "",
       email: "",
@@ -203,11 +203,12 @@ export async function POST(request: Request) {
     }
 
     if (kind === "staff") {
+      if (!values.password || values.password.length < 8) return NextResponse.json({ error: "Passwort muss mindestens 8 Zeichen haben." }, { status: 400 });
       await db.staffUser.create({
         data: {
           name: values.name || "Neuer Benutzer",
           email: String(values.email || "").toLowerCase(),
-          passwordHash: hashPassword(values.password || "werkstattplan"),
+          passwordHash: hashPassword(values.password),
           role: (values.role || "MECHANIC")
             .replace("Mechanic", "MECHANIC")
             .replace("Reception", "RECEPTION")

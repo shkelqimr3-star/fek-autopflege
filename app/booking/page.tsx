@@ -1,29 +1,21 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  BatteryCharging,
   CalendarDays,
-  Car,
   CheckCircle2,
   CircleHelp,
-  Disc3,
-  Fan,
-  Gauge,
-  SearchCheck,
+  Sparkles,
+  ShieldCheck,
   Send,
   Wrench,
   type LucideIcon
 } from "lucide-react";
 
 const serviceCategories: { label: string; icon: LucideIcon }[] = [
-  { label: "Ölwechsel", icon: Gauge },
-  { label: "Reifenwechsel", icon: Disc3 },
-  { label: "Bremsen", icon: Wrench },
-  { label: "Inspektion", icon: SearchCheck },
-  { label: "Batterie", icon: BatteryCharging },
-  { label: "Klimaanlage", icon: Fan },
-  { label: "Fehlerdiagnose", icon: Car },
+  { label: "Fahrzeugpolitur", icon: Sparkles },
+  { label: "Keramikversiegelung", icon: ShieldCheck },
+  { label: "KFZ-Service", icon: Wrench },
   { label: "Sonstiges", icon: CircleHelp }
 ];
 
@@ -43,6 +35,11 @@ export default function BookingPage() {
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
+  useEffect(() => {
+    const service = new URLSearchParams(window.location.search).get("service");
+    if (service && serviceCategories.some(x => x.label === service)) setSelectedService(service);
+  }, []);
+
   const chooseService = (service: string) => {
     setSelectedService(service);
     window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
@@ -55,6 +52,7 @@ export default function BookingPage() {
 
     const values = Object.fromEntries(new FormData(event.currentTarget).entries());
     const vehicle = splitVehicle(values.vehicle);
+    try {
     const response = await fetch("/api/booking/request", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -67,6 +65,7 @@ export default function BookingPage() {
         preferredDate: values.preferredDate,
         preferredTime: values.preferredTime,
         serviceType: values.serviceType,
+        gdprConsent: values.gdprConsent === "on",
         message: values.message
       })
     });
@@ -78,6 +77,9 @@ export default function BookingPage() {
       return;
     }
     setDone(true);
+    } catch {
+      setError("Die Anfrage konnte nicht gesendet werden. Bitte kontaktieren Sie uns telefonisch.");
+    } finally { setBusy(false); }
   };
 
   if (done) {
@@ -101,16 +103,17 @@ export default function BookingPage() {
   return (
     <main className="premium-shell min-h-screen px-4 py-6 text-ink dark:text-slate-100 sm:py-10">
       <div className="mx-auto max-w-6xl">
+        <a href="/" className="mb-5 inline-block text-sm font-bold text-steel">← Zur Startseite</a>
         <section className="animated-enter premium-card rounded-md p-5 sm:p-8">
           <div className="card-body">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="text-xs font-black uppercase tracking-[0.18em] text-signal">KFZ Agani</p>
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-signal">F.E.K Autopflege</p>
                 <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">Termin vereinbaren</h1>
                 <p className="mt-2 text-lg font-bold text-steel">Schnell – Einfach – Direkt</p>
               </div>
               <div className="rounded-md border border-slate-200 bg-white/70 px-3 py-2 text-xs font-black uppercase tracking-[0.14em] text-steel shadow-sm dark:border-white/10 dark:bg-white/5">
-                Lokale Werkstatt
+                Allmersbach im Tal
               </div>
             </div>
 
@@ -182,9 +185,7 @@ export default function BookingPage() {
             </label>
           </div>
 
-          <p className="mt-4 text-xs leading-5 text-steel">
-            Mit dem Absenden verwenden wir Ihre Angaben ausschließlich zur Bearbeitung Ihrer Terminanfrage.
-          </p>
+          <label className="mt-4 flex gap-3 text-sm text-steel"><input name="gdprConsent" type="checkbox" required className="mt-1 h-5 w-5"/> <span>Ich stimme der Verarbeitung meiner Angaben zur Bearbeitung dieser Anfrage zu. <a href="/datenschutz" className="underline">Datenschutz</a></span></label>
 
           {error && (
             <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-100">

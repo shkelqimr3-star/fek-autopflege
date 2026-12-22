@@ -82,10 +82,10 @@ export async function loadAppData(): Promise<AppData> {
         bookingRequests,
         staff,
         settings: settings ?? {
-          companyName: "KFZ Agani",
+          companyName: "F.E.K Autopflege",
           logoDataUrl: "",
-          address: "",
-          phone: "",
+          address: "Birkenstraße 5, Allmersbach im Tal",
+          phone: "0151 68809303",
           email: "",
           website: "",
           taxNumber: "",
@@ -156,9 +156,9 @@ export async function getCompanySettings() {
     try {
       return (
         (await prisma.companySettings.findFirst()) ?? {
-          companyName: "KFZ Agani",
-          address: "",
-          phone: "",
+          companyName: "F.E.K Autopflege",
+          address: "Birkenstraße 5, Allmersbach im Tal",
+          phone: "0151 68809303",
           email: "",
           website: "",
           taxNumber: "",

@@ -15,8 +15,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
   }
 
   const pdf = await renderPdf((doc) => {
-    drawHeader(doc, invoice.type, invoice.number, settings.companyName || "KFZ Agani");
-    doc.fontSize(10).fillColor("#667085").text(settings.companyName || "KFZ Agani", 50, 118);
+    drawHeader(doc, invoice.type, invoice.number, settings.companyName || "F.E.K Autopflege");
+    doc.fontSize(10).fillColor("#667085").text(settings.companyName || "F.E.K Autopflege", 50, 118);
     doc.text(settings.address || "Adresse in Admin-Einstellungen hinterlegen", 50, 133);
     doc.text(`Telefon: ${settings.phone || "-"} · E-Mail: ${settings.email || "-"}`, 50, 148);
     doc.text(`Steuernummer: ${settings.taxNumber || "-"}`, 50, 163);

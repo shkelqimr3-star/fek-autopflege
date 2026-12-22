@@ -1,4 +1,4 @@
-# WerkstattPlan by KFZ Agani
+# F.E.K Autopflege – Werkstattverwaltung
 
 Professionelle deutschsprachige Werkstattverwaltung fuer eine kleine KFZ-Werkstatt in Deutschland. Die App ist mobile-first gebaut und enthaelt Dashboard, Kunden, Fahrzeuge, Kalender, digitale Arbeitsauftraege, Angebote/Rechnungen, Lager, Erinnerungen, WhatsApp-Kommunikation, Reports, Inspektionspakete und Rollen.
 
@@ -6,23 +6,24 @@ Professionelle deutschsprachige Werkstattverwaltung fuer eine kleine KFZ-Werksta
 
 ```bash
 npm install
-npm run db:reset
+npm run db:push
+npm run db:seed
 npm run dev
 ```
 
-Danach laeuft die App normalerweise auf `http://localhost:3000`.
-Beim ersten Start zeigt WerkstattPlan eine Admin-Ersteinrichtung. Danach erfolgt der Login mit E-Mail und Passwort.
+Danach läuft die öffentliche Website auf `http://localhost:3000`, die interne Verwaltung unter `/admin`.
+Unter /admin zeigt WerkstattPlan beim ersten Start eine Admin-Ersteinrichtung mit privatem Einrichtungscode. Danach erfolgt der Login mit E-Mail und Passwort.
 
 Oeffentliche Terminanfragen sind ohne Login unter `/booking` erreichbar. Neue Anfragen werden als Status `angefragt` gespeichert und erscheinen im Admin-Dashboard unter `Neue Terminanfragen`.
 
 ## Datenbank
 
 - Prisma Schema: `prisma/schema.prisma`
-- SQLite Dev-Datenbank: `prisma/dev.db`
+- PostgreSQL: separate, neue Datenbank für F.E.K
 - Leerer Seed ohne Beispielkunden, mit echten Inspektionspaket-Vorlagen: `prisma/seed.ts`
-- Verbindung: `.env` mit `DATABASE_URL="file:./dev.db"`
+- Verbindung: `.env` nach `.env.example`. FEK_DATABASE_URL muss eine neue F.E.K-Datenbank sein. FEK_AUTH_SECRET und FEK_SETUP_CODE privat setzen. Vor Veröffentlichung Impressum, Datenschutz, Leistungen, Inhaber und Kontaktdaten prüfen.
 
-Die Oberflaeche nutzt Prisma/SQLite-Daten und speichert Kunden, Fahrzeuge, Termine, Auftraege, Rechnungen, Lager, Erinnerungen, Inspektionen und Benutzer dauerhaft lokal.
+Die Oberflaeche nutzt Prisma/PostgreSQL-Daten und speichert Kunden, Fahrzeuge, Termine, Auftraege, Rechnungen, Lager, Erinnerungen, Inspektionen und Benutzer dauerhaft in der separaten Datenbank.
 
 ## PDF
 

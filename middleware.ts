@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 const PUBLIC_PATHS = [
   "/",
   "/login",
+  "/admin",
   "/setup",
   "/booking",
   "/portal",
@@ -55,7 +56,7 @@ export function middleware(request: NextRequest) {
   }
 
   if (startsWithAny(pathname, PROTECTED_PREFIXES)) {
-    const hasSession = Boolean(request.cookies.get("werkstattplan_session")?.value);
+    const hasSession = Boolean(request.cookies.get("fek_session")?.value);
     if (!hasSession) {
       if (pathname.startsWith("/api")) {
         return NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 });
