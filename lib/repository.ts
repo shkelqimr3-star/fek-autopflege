@@ -47,7 +47,7 @@ export async function loadAppData(): Promise<AppData> {
     ] = await Promise.all([
       prisma.customer.findMany({ include: { vehicles: true }, orderBy: { name: "asc" } }),
       prisma.vehicle.findMany({ include: { customer: true, reminders: true }, orderBy: { licensePlate: "asc" } }),
-      prisma.appointment.findMany({ include: { customer: true, vehicle: true }, orderBy: { startsAt: "asc" }, take: 12 }),
+      prisma.appointment.findMany({ include: { customer: true, vehicle: true }, orderBy: { startsAt: "asc" } }),
       prisma.appointment.findMany({ where: { startsAt: { gte: todayStart, lt: todayEnd } }, include: { customer: true, vehicle: true }, orderBy: { startsAt: "asc" } }),
       prisma.workOrder.findMany({ include: { customer: true, vehicle: true, parts: true }, orderBy: { createdAt: "desc" } }),
       prisma.invoice.findMany({ include: { customer: true, items: true, workOrder: true }, orderBy: { issuedAt: "desc" } }),
@@ -59,7 +59,7 @@ export async function loadAppData(): Promise<AppData> {
       prisma.staffUser.findMany({ select: { id: true, name: true, email: true, role: true }, orderBy: { role: "asc" } }),
       prisma.companySettings.findFirst(),
       prisma.workOrder.count({ where: { completedAt: { gte: todayStart, lt: todayEnd } } }),
-      prisma.invoice.findMany({ where: { status: { in: ["BEZAHLT", "TEILWEISE_BEZAHLT", "TEILZAHLUNG"] }, issuedAt: { gte: monthStart, lte: monthEnd } } })
+      prisma.invoice.findMany({ where: { status: "BEZAHLT", type: "Rechnung", issuedAt: { gte: monthStart, lte: monthEnd } } })
     ]);
 
     const monthlyRevenue = monthlyPaidInvoices.reduce((sum: number, invoice: any) => sum + invoice.total, 0);

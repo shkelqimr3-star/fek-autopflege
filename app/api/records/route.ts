@@ -31,24 +31,36 @@ function requirePermission(kind: Kind) {
   return { user };
 }
 
-async function firstCustomer(db: any, values: Record<string, string>) {
-  const existing = values.customerId ? await db.customer.findUnique({ where: { id: values.customerId } }) : await db.customer.findFirst({ orderBy: { createdAt: "asc" } });
-  if (existing) return existing;
-  return db.customer.create({
-    data: {
-      name: values.customerName || "F.E.K Autopflege Kunde",
-      phone: values.phone || "",
-      whatsapp: values.phone || "",
-      email: "",
-      address: "",
-      notes: "",
-      gdprConsent: false
-    }
-  });
+class RecordError extends Error {}
+function invalid(message:string): never {throw new RecordError(message);}
+function textValue(v:unknown, label:string){const value=String(v??"").trim();if(!value)invalid(label+" fehlt.");return value;}
+function numeric(v:unknown,label:string,integer=false){const n=Number(v);if(v===""||v===undefined||!Number.isFinite(n)||n<0||n>1000000000||(integer&&!Number.isSafeInteger(n)))invalid(label+" ist ungültig.");return n;}
+function dbError(error:unknown){
+  if(error instanceof RecordError)return NextResponse.json({error:error.message},{status:400});
+  const code=(error as {code?:string})?.code;
+  if(code==="P2002")return NextResponse.json({error:"Diese Nummer ist bereits vergeben."},{status:409});
+  if(code==="P2025")return NextResponse.json({error:"Datensatz nicht gefunden."},{status:404});
+  if(code==="P2003")return NextResponse.json({error:"Datensatz ist mit anderen Daten verknüpft."},{status:409});
+  return NextResponse.json({error:"Aktion fehlgeschlagen. Bitte erneut versuchen."},{status:500});
 }
-
-async function firstVehicle(db: any, customerId?: string) {
-  return db.vehicle.findFirst({ where: customerId ? { customerId } : undefined, orderBy: { licensePlate: "asc" } });
+async function selectedCustomer(db:any,values:Record<string,string>) {
+  const id=textValue(values.customerId,"Kunde");
+  const customer=await db.customer.findUnique({where:{id}});
+  if(!customer)invalid("Kunde nicht gefunden.");
+  return customer;
+}
+async function selectedVehicle(db:any,values:Record<string,string>,customerId?:string){
+  const id=textValue(values.vehicleId,"Fahrzeug");
+  const vehicle=await db.vehicle.findUnique({where:{id}});
+  if(!vehicle||(customerId&&vehicle.customerId!==customerId))invalid("Fahrzeug passt nicht zum Kunden.");
+  return vehicle;
+}
+function partFields(values:Record<string,string>,creating:boolean){
+ const data:Record<string,string|number>={};
+ for(const [key,label] of [["name","Artikelname"],["sku","Artikelnummer"]]) if(creating||values[key]!==undefined)data[key]=textValue(values[key],label);
+ for(const [key,label] of [["purchasePrice","Einkaufspreis"],["sellingPrice","Verkaufspreis"],["lowStockAt","Mindestbestand"]]) if(creating||values[key]!==undefined)data[key]=numeric(values[key]??(key==="lowStockAt"?3:0),label,key==="lowStockAt");
+ if(creating)data.quantity=numeric(values.quantity??0,"Bestand",true);
+ return data;
 }
 
 export async function POST(request: Request) {
@@ -75,7 +87,7 @@ export async function POST(request: Request) {
     }
 
     if (kind === "vehicle") {
-      const customer = await firstCustomer(db, values);
+      const customer = await selectedCustomer(db, values);
       await db.vehicle.create({
         data: {
           customerId: customer.id,
@@ -96,11 +108,12 @@ export async function POST(request: Request) {
     }
 
     if (kind === "appointment") {
-      const customer = await firstCustomer(db, values);
-      const vehicle = await firstVehicle(db, customer.id);
+      const customer = await selectedCustomer(db, values);
+      const vehicle = await selectedVehicle(db, values, customer.id);
       if (!vehicle) return NextResponse.json({ error: "Bitte zuerst ein Fahrzeug anlegen." }, { status: 400 });
-      const startsAt = dateOrNow(values.startsAt);
-      const endsAt = values.endsAt ? dateOrNow(values.endsAt) : new Date(startsAt.getTime() + 60 * 60 * 1000);
+      const startsAt=new Date(textValue(values.startsAt,"Beginn"));
+      const endsAt=values.endsAt?new Date(values.endsAt):new Date(startsAt.getTime()+60*60*1000);
+      if(!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt)invalid("Ungültiger Terminzeitraum.");
       await db.appointment.create({
         data: {
           customerId: customer.id,
@@ -115,8 +128,8 @@ export async function POST(request: Request) {
     }
 
     if (kind === "order") {
-      const customer = await firstCustomer(db, values);
-      const vehicle = await firstVehicle(db, customer.id);
+      const customer = await selectedCustomer(db, values);
+      const vehicle = await selectedVehicle(db, values, customer.id);
       if (!vehicle) return NextResponse.json({ error: "Bitte zuerst ein Fahrzeug anlegen." }, { status: 400 });
       await db.workOrder.create({
         data: {
@@ -136,13 +149,14 @@ export async function POST(request: Request) {
     }
 
     if (kind === "invoice") {
-      const customer = await firstCustomer(db, values);
-      const laborCost = Number(values.laborCost || values.total || 0);
-      const partsCost = Number(values.partsCost || 0);
-      const discount = Number(values.discount || 0);
-      const vatRate = Number(values.vatRate || 19);
-      const net = laborCost + partsCost - discount;
-      const total = values.total ? Number(values.total) : net * (1 + vatRate / 100);
+      const customer = await selectedCustomer(db, values);
+      const laborCost=numeric(values.laborCost||0,"Arbeitslohn");
+      const partsCost=numeric(values.partsCost||0,"Material");
+      const discount=numeric(values.discount||0,"Rabatt");
+      const vatRate=numeric(values.vatRate??19,"MwSt.");
+      if(discount>laborCost+partsCost||vatRate>100)invalid("Rabatt oder Steuersatz ungültig.");
+      const net=laborCost+partsCost-discount;
+      const total=Math.round(net*(1+vatRate/100)*100)/100;
       await db.invoice.create({
         data: {
           number: values.number || `RE-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`,
@@ -164,20 +178,11 @@ export async function POST(request: Request) {
     }
 
     if (kind === "part") {
-      await db.part.create({
-        data: {
-          name: values.name || "Neues Teil",
-          sku: values.sku || `SKU-${Date.now()}`,
-          quantity: Number(values.quantity || 0),
-          purchasePrice: Number(values.purchasePrice || 0),
-          sellingPrice: Number(values.sellingPrice || 0),
-          lowStockAt: Number(values.lowStockAt || 3)
-        }
-      });
+      await db.part.create({data: partFields({...values,sku:values.sku?.trim()||`SKU-${Date.now()}`},true)});
     }
 
     if (kind === "reminder") {
-      const vehicle = await firstVehicle(db);
+      const vehicle = await selectedVehicle(db, values);
       if (!vehicle) return NextResponse.json({ error: "Bitte zuerst ein Fahrzeug anlegen." }, { status: 400 });
       await db.reminder.create({
         data: {
@@ -218,6 +223,8 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ ok: true });
+  } catch(error) {
+    return dbError(error);
   } finally {
     await db.$disconnect();
   }
@@ -233,12 +240,37 @@ export async function PUT(request: Request) {
   const db = getDb();
   try {
     if (kind === "customer") await db.customer.update({ where: { id }, data: values });
-    if (kind === "part") await db.part.update({ where: { id }, data: { ...values, quantity: values.quantity === undefined ? undefined : Number(values.quantity) } });
-    if (kind === "order") await db.workOrder.update({ where: { id }, data: values });
-    if (kind === "appointment") await db.appointment.update({ where: { id }, data: values });
-    if (kind === "invoice") await db.invoice.update({ where: { id }, data: values });
+    if (kind === "part") {
+      if(values.delta!==undefined){
+        const delta=Number(values.delta);
+        if(!Number.isSafeInteger(delta)||delta===0||Math.abs(delta)>1000000)invalid("Ungültige Menge.");
+        const updated=await db.part.updateMany({where:{id,quantity:delta<0?{gte:-delta}:{lte:1000000000-delta}},data:{quantity:{increment:delta}}});
+        if(updated.count!==1)invalid("Artikel fehlt oder Bestand reicht nicht aus. Bitte aktualisieren.");
+      }else{
+        const data=partFields(values,false);
+        if(!Object.keys(data).length)invalid("Keine Änderungen.");
+        await db.part.update({where:{id},data});
+      }
+    }
+    if (kind === "order") {
+      const status=values.status;
+      if(!["GEPLANT","ANGENOMMEN","DIAGNOSE_LAEUFT","WARTET_AUF_TEILE","IN_ARBEIT","FERTIG","BEZAHLT","ABGEHOLT"].includes(status))invalid("Ungültiger Auftragsstatus.");
+      await db.workOrder.update({where:{id},data:{status,completedAt:["FERTIG","BEZAHLT","ABGEHOLT"].includes(status)?(await db.workOrder.findUnique({where:{id},select:{completedAt:true}}))?.completedAt||new Date():null}});
+    }
+    if (kind === "appointment") {
+      if(!["ANGEFRAGT","BESTAETIGT","STORNIERT","ABGESCHLOSSEN"].includes(values.status))invalid("Ungültiger Terminstatus.");
+      await db.appointment.update({where:{id},data:{status:values.status}});
+    }
+    if (kind === "invoice") {
+      if(!["OFFEN","TEILZAHLUNG","BEZAHLT"].includes(values.status))invalid("Ungültiger Zahlungsstatus.");
+      const invoice=await db.invoice.findUnique({where:{id},select:{type:true}});
+      if(invoice?.type!=="Rechnung")invalid("Nur Rechnungen haben einen Zahlungsstatus.");
+      await db.invoice.update({where:{id},data:{status:values.status}});
+    }
     if (kind === "reminder") await db.reminder.update({ where: { id }, data: values });
     return NextResponse.json({ ok: true });
+  } catch(error) {
+    return dbError(error);
   } finally {
     await db.$disconnect();
   }
@@ -257,11 +289,17 @@ export async function DELETE(request: Request) {
     if (kind === "appointment") await db.appointment.delete({ where: { id } });
     if (kind === "order") await db.workOrder.delete({ where: { id } });
     if (kind === "invoice") await db.invoice.delete({ where: { id } });
-    if (kind === "part") await db.part.delete({ where: { id } });
+    if (kind === "part") {
+      if(permission.user?.role!=="ADMIN")return NextResponse.json({error:"Nur Admins dürfen Artikel löschen."},{status:403});
+      if(await db.workOrderPart.count({where:{partId:id}}))return NextResponse.json({error:"Artikel wird in Aufträgen verwendet und kann nicht gelöscht werden."},{status:409});
+      await db.part.delete({where:{id}});
+    }
     if (kind === "reminder") await db.reminder.delete({ where: { id } });
     if (kind === "inspection") await db.inspectionPackage.delete({ where: { id } });
     if (kind === "staff") await db.staffUser.delete({ where: { id } });
     return NextResponse.json({ ok: true });
+  } catch(error) {
+    return dbError(error);
   } finally {
     await db.$disconnect();
   }

@@ -32,6 +32,7 @@ import {
   X
 } from "lucide-react";
 import clsx from "clsx";
+import { Inventory, type Part } from "@/components/inventory";
 import { currency, formatDate, formatTime, number, whatsappLink } from "@/lib/format";
 
 type Customer = {
@@ -105,16 +106,6 @@ type Invoice = {
   status: string;
   issuedAt: string;
   items: { id: string; description: string; quantity: number; unitPrice: number }[];
-};
-
-type Part = {
-  id: string;
-  name: string;
-  sku: string;
-  quantity: number;
-  purchasePrice: number;
-  sellingPrice: number;
-  lowStockAt: number;
 };
 
 type Reminder = {
@@ -313,7 +304,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [checkedInVehicles, setCheckedInVehicles] = useState<Record<string, boolean>>({});
 
   const visibleModules = role ? modules.filter((module) => roleModules[role].includes(module.id)) : modules;
-  const quickModules = ["dashboard", role === "Mechanic" ? "orders" : "calendar", "checkin", "vehicles"].map(id => visibleModules.find(m => m.id === id)).filter((m): m is (typeof modules)[number] => !!m);
+  const quickModules = ["dashboard", role === "Mechanic" ? "orders" : "calendar", "checkin", role === "Mechanic" || role === "Admin" ? "inventory" : "vehicles"].map(id => visibleModules.find(m => m.id === id)).filter((m): m is (typeof modules)[number] => !!m);
   const navigateTo = (module: (typeof modules)[number]["id"]) => {
     if (!visibleModules.some(m => m.id === module)) return;
     setActive(module); setQuery(""); setMobileNavOpen(false);
@@ -335,8 +326,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ kind: "order", id: orderId, values: { status } })
     })
-      .then(() => refreshData())
-      .catch(() => setError("Status konnte nicht gespeichert werden."));
+      .then(async response => {if(!response.ok)throw new Error();await refreshData();})
+      .catch(() => {setOrderStatuses(Object.fromEntries(appData.workOrders.map(o=>[o.id,o.status])));setError("Status konnte nicht gespeichert werden.");});
   };
 
   const refreshData = async () => {
@@ -366,6 +357,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
     checkAuth();
   }, []);
 
+  const updateRecord = async (kind: CreateKind, id: string, values: Record<string,string>) => {
+    const response = await fetch("/api/records", {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,id,values})});
+    if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"Speichern fehlgeschlagen.");}
+    await refreshData();
+  };
   const addRecord = async (kind: CreateKind, values: Record<string, string>) => {
     setError("");
     const response = await fetch("/api/records", {
@@ -375,8 +371,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({ error: "Speichern fehlgeschlagen." }));
-      setError(result.error || "Speichern fehlgeschlagen.");
-      return;
+      throw new Error(result.error || "Speichern fehlgeschlagen.");
     }
     await refreshData();
     setCreateKind(null);
@@ -398,6 +393,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   };
 
   const deleteRecord = async (kind: CreateKind, id: string) => {
+    if (!window.confirm("Diesen Datensatz wirklich löschen? Verknüpfte Daten können ebenfalls gelöscht werden.")) return;
     setError("");
     const response = await fetch(`/api/records?kind=${kind}&id=${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!response.ok) {
@@ -446,13 +442,13 @@ export function WorkshopApp({ data }: { data: AppData }) {
   );
 
   const report = useMemo(() => {
-    const openInvoices = appData.invoices.filter((invoice) => invoice.status !== "BEZAHLT");
+    const openInvoices = appData.invoices.filter((invoice) => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT");
     const partsProfit = appData.parts.reduce((sum, part) => sum + (part.sellingPrice - part.purchasePrice) * part.quantity, 0);
     const bestCustomers = [...appData.customers]
       .map((customer) => ({
         name: customer.name,
         revenue: appData.invoices
-          .filter((invoice) => invoice.customer.id === customer.id)
+          .filter((invoice) => invoice.customer.id === customer.id && invoice.type === "Rechnung" && invoice.status === "BEZAHLT")
           .reduce((sum, invoice) => sum + invoice.total, 0)
       }))
       .sort((a, b) => b.revenue - a.revenue);
@@ -613,6 +609,10 @@ export function WorkshopApp({ data }: { data: AppData }) {
               </div>
             </div>
 
+            {(() => {
+              const actions: Record<string,{kind:CreateKind;label:string}>={customers:{kind:"customer",label:"Kunde anlegen"},vehicles:{kind:"vehicle",label:"Fahrzeug anlegen"},calendar:{kind:"appointment",label:"Termin anlegen"},orders:{kind:"order",label:"Auftrag anlegen"},billing:{kind:"invoice",label:"Beleg anlegen"},reminders:{kind:"reminder",label:"Erinnerung anlegen"},inspection:{kind:"inspection",label:"Paket anlegen"},roles:{kind:"staff",label:"Benutzer anlegen"}};
+              const a=actions[active];return a&&<div className="mb-4 flex justify-end"><button className="fek-action primary w-full sm:w-auto" onClick={()=>setCreateKind(a.kind)}>+ {a.label}</button></div>;
+            })()}
             <div key={active} className="fek-module-content">
             {active === "dashboard" && (
               <Dashboard
@@ -634,10 +634,10 @@ export function WorkshopApp({ data }: { data: AppData }) {
             )}
             {active === "customers" && <Customers customers={filteredCustomers} onCreate={() => setCreateKind("customer")} onDelete={(id) => deleteRecord("customer", id)} />}
             {active === "vehicles" && <Vehicles vehicles={filteredVehicles} onCreate={() => setCreateKind("vehicle")} onDelete={(id) => deleteRecord("vehicle", id)} />}
-            {active === "calendar" && <Calendar appointments={appData.appointments} onCreate={() => setCreateKind("appointment")} />}
+            {active === "calendar" && <Calendar appointments={appData.appointments} onCreate={() => setCreateKind("appointment")} onStatusChange={async(id,status)=>{try{await updateRecord("appointment",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
             {active === "orders" && <WorkOrders orders={filteredOrders} orderStatuses={orderStatuses} onStatusChange={updateOrderStatus} onCreate={() => setCreateKind("order")} onDelete={(id) => deleteRecord("order", id)} />}
-            {active === "billing" && <Billing invoices={appData.invoices} onCreate={() => setCreateKind("invoice")} onDelete={(id) => deleteRecord("invoice", id)} />}
-            {active === "inventory" && <Inventory parts={appData.parts} onCreate={() => setCreateKind("part")} onDelete={(id) => deleteRecord("part", id)} />}
+            {active === "billing" && <Billing invoices={appData.invoices} onCreate={() => setCreateKind("invoice")} onDelete={(id) => deleteRecord("invoice", id)} onStatusChange={async(id,status)=>{try{await updateRecord("invoice",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
+            {active === "inventory" && <Inventory parts={appData.parts} onCreate={() => setCreateKind("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
             {active === "reminders" && <Reminders reminders={appData.reminders} onCreate={() => setCreateKind("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => setCreateKind("customer")} />}
             {active === "reports" && <Reports data={appData} report={report} onCreate={() => setCreateKind("invoice")} />}
@@ -651,7 +651,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
           {quickModules.map(m => <button key={m.id} aria-current={active === m.id ? "page" : undefined} onClick={()=>navigateTo(m.id)}><m.icon className="h-5 w-5"/><span>{m.id === "dashboard" ? "Übersicht" : m.id === "calendar" ? "Termine" : m.label}</span></button>)}
           <button aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(true)}><Menu className="h-5 w-5"/><span>Mehr</span></button>
         </nav>
-        {createKind && <CreateDialog kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
+        {createKind && <CreateDialog data={appData} kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
       </div>
     </main>
   );
@@ -910,14 +910,24 @@ function EmptyState({
 }
 
 function CreateDialog({
+  data,
   kind,
   onClose,
   onSubmit
 }: {
+  data: AppData;
   kind: CreateKind;
   onClose: () => void;
-  onSubmit: (values: Record<string, string>) => void;
+  onSubmit: (values: Record<string, string>) => Promise<void>;
 }) {
+  const [busy,setBusy]=useState(false);
+  const [formError,setFormError]=useState("");
+  const [customerId,setCustomerId]=useState("");
+  const [vehicleId,setVehicleId]=useState("");
+  const needsCustomer=["vehicle","appointment","order","invoice"].includes(kind);
+  const needsVehicle=["appointment","order","reminder"].includes(kind);
+  const vehicleOptions=data.vehicles.filter(v=>!needsCustomer||v.customerId===customerId);
+  const inputClass="mt-1 min-h-[48px] w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white";
   const config: Record<CreateKind, { title: string; fields: { name: string; label: string; type?: string }[] }> = {
     customer: {
       title: "Neuen Kunden anlegen",
@@ -933,22 +943,22 @@ function CreateDialog({
     vehicle: {
       title: "Neues Fahrzeug hinzufügen",
       fields: [
-        { name: "customerName", label: "Kunde" },
-        { name: "phone", label: "Telefon" },
+        
         { name: "brand", label: "Marke" },
         { name: "model", label: "Modell" },
         { name: "licensePlate", label: "Kennzeichen" },
         { name: "vin", label: "VIN" },
         { name: "mileage", label: "Kilometer", type: "number" },
         { name: "year", label: "Baujahr", type: "number" },
-        { name: "fuelType", label: "Kraftstoff" }
+        { name: "fuelType", label: "Kraftstoff" }, {name:"tuvDate",label:"TÜV fällig am",type:"date"}
       ]
     },
     appointment: {
       title: "Neuen Termin erstellen",
       fields: [
         { name: "title", label: "Terminart" },
-        { name: "startsAt", label: "Datum/Uhrzeit", type: "datetime-local" },
+        { name: "startsAt", label: "Beginn", type: "datetime-local" },
+        { name: "endsAt", label: "Ende (optional)", type: "datetime-local" },
         { name: "notes", label: "Notizen" }
       ]
     },
@@ -956,15 +966,23 @@ function CreateDialog({
       title: "Neuen Auftrag erstellen",
       fields: [
         { name: "number", label: "Auftragsnummer" },
-        { name: "customerComplaint", label: "Kundenbeanstandung" }
+        { name: "customerComplaint", label: "Auftrag / Kundenwunsch" },
+        { name: "diagnosis", label: "Diagnose" },
+        { name: "workPerformed", label: "Durchgeführte Arbeiten" },
+        { name: "laborHours", label: "Arbeitszeit (Stunden)", type:"number" },
+        { name: "mechanicNotes", label: "Interne Notizen" }
       ]
     },
     invoice: {
       title: "Neue Rechnung erstellen",
       fields: [
         { name: "number", label: "Belegnummer" },
-        { name: "type", label: "Typ" },
-        { name: "total", label: "Gesamtbetrag", type: "number" }
+        { name: "type", label: "Belegart", type: "invoiceType" },
+        { name: "laborCost", label: "Arbeitslohn netto (€)", type: "number" },
+        { name: "partsCost", label: "Material netto (€)", type: "number" },
+        { name: "discount", label: "Rabatt netto (€)", type: "number" },
+        { name: "vatRate", label: "MwSt. (%)", type: "number" },
+        { name: "description", label: "Leistungsbeschreibung" }
       ]
     },
     part: {
@@ -974,7 +992,8 @@ function CreateDialog({
         { name: "sku", label: "SKU" },
         { name: "quantity", label: "Bestand", type: "number" },
         { name: "purchasePrice", label: "Einkaufspreis", type: "number" },
-        { name: "sellingPrice", label: "Verkaufspreis", type: "number" }
+        { name: "sellingPrice", label: "Verkaufspreis (€)", type: "number" },
+        { name: "lowStockAt", label: "Mindestbestand", type: "number" }
       ]
     },
     reminder: {
@@ -1009,10 +1028,13 @@ function CreateDialog({
     <div className="fek-create-overlay fixed inset-0 z-[80] grid place-items-center bg-black/45 px-4 backdrop-blur-sm">
       <form
         className="fek-create-dialog animated-enter premium-card max-h-[90vh] w-full max-w-2xl overflow-auto rounded-md p-5" role="dialog" aria-modal="true" aria-label={current.title}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const formData = new FormData(event.currentTarget);
-          onSubmit(Object.fromEntries(formData.entries()) as Record<string, string>);
+        onSubmit={async(event) => {
+          event.preventDefault(); if(busy)return;
+          const values=Object.fromEntries(new FormData(event.currentTarget)) as Record<string,string>;
+          if(kind==="appointment" && values.endsAt && values.endsAt<=values.startsAt){setFormError("Das Ende muss nach dem Beginn liegen.");return;}
+          for (const key of ["startsAt","endsAt"]) if(values[key]) values[key]=new Date(values[key]).toISOString();
+          setBusy(true);setFormError("");
+          try{await onSubmit(values);}catch(e){setFormError(e instanceof Error?e.message:"Speichern fehlgeschlagen.");}finally{setBusy(false);}
         }}
       >
         <div className="card-body">
@@ -1021,28 +1043,28 @@ function CreateDialog({
               <div className="text-xs font-black uppercase tracking-[0.16em] text-signal">Echte Dateneingabe</div>
               <h2 className="mt-1 text-2xl font-black tracking-tight">{current.title}</h2>
             </div>
-            <button type="button" onClick={onClose} className="rounded-md border border-slate-200 p-2 dark:border-white/10">
+            <button type="button" disabled={busy} onClick={onClose} className="rounded-md border border-slate-200 p-2 dark:border-white/10">
               <X className="h-5 w-5" />
             </button>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
+            {needsCustomer && <label className="text-sm font-bold text-steel sm:col-span-2">Kunde auswählen<select className={inputClass} name="customerId" required value={customerId} onChange={e=>{setCustomerId(e.target.value);setVehicleId("");}}><option value="">Bitte auswählen</option>{data.customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone||"ohne Telefon"}</option>)}</select>{!data.customers.length&&<small>Bitte zuerst einen Kunden anlegen.</small>}</label>}
+            {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{v.licensePlate} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
             {current.fields.map((field) => (
-              <label key={field.name} className="text-sm font-bold text-steel">
-                {field.label}
-                <input
-                  name={field.name}
-                  type={field.type ?? "text"}
-                  className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none transition focus:border-signal focus:ring-2 focus:ring-signal/10 dark:border-white/10 dark:bg-white/5 dark:text-white"
-                />
+              <label key={field.name} className="text-sm font-bold text-steel">{field.label}
+                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&field.name!=="year"?0:undefined} required={["name","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
               </label>
             ))}
+            {kind==="customer"&&<label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="gdprConsent"/> DSGVO-Einwilligung wurde erteilt</label>}
+            {kind==="invoice"&&<p className="text-xs text-steel sm:col-span-2">Der Gesamtbetrag wird aus Arbeitslohn, Material, Rabatt und MwSt. berechnet.</p>}
+            {formError&&<p role="alert" className="text-sm font-bold text-red-600 dark:text-red-300 sm:col-span-2">{formError}</p>}
           </div>
           <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={onClose} className="touch-button rounded-md border border-slate-200 px-5 py-3 text-sm font-black dark:border-white/10">
+            <button type="button" disabled={busy} onClick={onClose} className="touch-button rounded-md border border-slate-200 px-5 py-3 text-sm font-black dark:border-white/10">
               Abbrechen
             </button>
-            <button className="touch-button rounded-md bg-ink px-5 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">
-              Speichern
+            <button disabled={busy} className="touch-button rounded-md bg-ink px-5 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">
+              {busy?"Wird gespeichert…":"Speichern"}
             </button>
           </div>
         </div>
@@ -1379,7 +1401,7 @@ function Customers({ customers, onCreate, onDelete }: { customers: Customer[]; o
             <Info label="Telefon" value={customer.phone} />
             <Info label="WhatsApp" value={customer.whatsapp} />
             <Info label="E-Mail" value={customer.email || "-"} />
-            <Info label="Historie" value={`${customer.vehicles.length} Fahrzeug(e), Notizen gepflegt`} />
+            <Info label="Historie" value={`${customer.vehicles.length} Fahrzeug(e)`} />
           </dl>
           <p className="mt-4 rounded-md bg-slate-100 p-3 text-sm text-graphite dark:bg-white/10 dark:text-slate-200">
             {customer.notes || "Keine Notizen"}
@@ -1438,15 +1460,17 @@ function Vehicles({ vehicles, onCreate, onDelete }: { vehicles: Vehicle[]; onCre
   );
 }
 
-function Calendar({ appointments, onCreate }: { appointments: Appointment[]; onCreate: () => void }) {
-  const weekdaySlots = ["17:00", "18:00", "19:00"];
-  const weekendSlots = ["09:00", "10:30", "12:00"];
+function Calendar({ appointments, onCreate, onStatusChange }: { appointments: Appointment[]; onCreate: () => void; onStatusChange:(id:string,status:string)=>Promise<void> }) {
+  const [filter,setFilter]=useState("upcoming");
+  const [saving,setSaving]=useState("");
+  const today=new Date();today.setHours(0,0,0,0);
+  const filtered=appointments.filter(a=>filter==="all"||(filter==="upcoming"&&new Date(a.startsAt)>=today&&!["STORNIERT","ABGESCHLOSSEN"].includes(a.status))||(filter==="past"&&(new Date(a.startsAt)<today||["STORNIERT","ABGESCHLOSSEN"].includes(a.status))));
   if (appointments.length === 0) {
     return (
       <EmptyState
         icon={CalendarDays}
         title="Noch keine Termine geplant"
-        description="Planen Sie den ersten echten Werkstatttermin. Werktagsslots ab 17:00 Uhr und Wochenenden bleiben vorbereitet."
+        description="Planen Sie einen Termin für einen konkreten Kunden und sein Fahrzeug."
         action="Neuen Termin erstellen"
         onAction={onCreate}
       />
@@ -1454,9 +1478,11 @@ function Calendar({ appointments, onCreate }: { appointments: Appointment[]; onC
   }
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
-      <Panel title="Tages- und Wochenkalender" action="Slots ab 17:00">
+      <Panel title="Terminübersicht" action={filtered.length+" Termine"}>
+        <div className="fek-stock-tabs" role="group" aria-label="Termine filtern">{[["upcoming","Anstehend"],["past","Vergangen / erledigt"],["all","Alle"]].map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>
         <div className="space-y-3">
-          {appointments.map((appointment) => (
+          {!filtered.length&&<p className="text-sm text-steel">Keine Termine in dieser Ansicht.</p>}
+          {filtered.map((appointment) => (
             <Row key={appointment.id}>
               <div>
                 <div className="font-bold">
@@ -1466,15 +1492,14 @@ function Calendar({ appointments, onCreate }: { appointments: Appointment[]; onC
                   {appointment.title} · {appointment.customer.name} · {appointment.vehicle.licensePlate}
                 </div>
               </div>
-              <Badge value={appointment.status} />
+              <label className="fek-form-label text-xs">Status<select value={appointment.status} disabled={saving===appointment.id} className="fek-action secondary max-w-full" onChange={async e=>{setSaving(appointment.id);try{await onStatusChange(appointment.id,e.target.value)}finally{setSaving("")}}}>{["ANGEFRAGT","BESTAETIGT","STORNIERT","ABGESCHLOSSEN",...(["ANGEFRAGT","BESTAETIGT","STORNIERT","ABGESCHLOSSEN"].includes(appointment.status)?[]:[appointment.status])].map(st=><option key={st} value={st}>{statusLabel[st]||st}</option>)}</select></label>
             </Row>
           ))}
         </div>
       </Panel>
-      <Panel title="Verfügbare Zeiten" action="Werkstattzeiten">
+      <Panel title="Terminplanung" action="Nach Absprache">
         <div className="space-y-4">
-          <SlotGroup title="Werktags" slots={weekdaySlots} />
-          <SlotGroup title="Wochenende" slots={weekendSlots} />
+
           <div className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-steel dark:border-white/15">
             Neue Termine starten als Anfrage und können danach bestätigt, storniert oder abgeschlossen werden.
           </div>
@@ -1548,6 +1573,7 @@ function WorkOrders({
                 </button>
               ))}
             </div>
+            <label className="fek-form-label mt-3">Auftragsstatus<select className="fek-action secondary w-full" value={status} onChange={e=>onStatusChange(order.id,e.target.value)}>{fastStatuses.map(st=><option key={st} value={st}>{statusLabel[st]}</option>)}</select></label>
             <div className="mt-4 space-y-3 text-sm">
               <TextBlock label="Kundenbeanstandung" value={order.customerComplaint} />
               <TextBlock label="Diagnose" value={order.diagnosis || "Noch offen"} />
@@ -1575,7 +1601,11 @@ function WorkOrders({
   );
 }
 
-function Billing({ invoices, onCreate, onDelete }: { invoices: Invoice[]; onCreate: () => void; onDelete: (id: string) => void }) {
+function Billing({ invoices, onCreate, onDelete, onStatusChange }: { invoices: Invoice[]; onCreate: () => void; onDelete: (id: string) => void; onStatusChange:(id:string,status:string)=>Promise<void> }) {
+  const [filter,setFilter]=useState("all");
+  const [search,setSearch]=useState("");
+  const [saving,setSaving]=useState("");
+  const filtered=invoices.filter(i=>(filter==="all"||(filter==="open"&&i.type==="Rechnung"&&i.status!=="BEZAHLT")||(filter==="paid"&&i.type==="Rechnung"&&i.status==="BEZAHLT")||(filter==="quote"&&i.type==="Angebot"))&&[i.number,i.customer.name,i.type].join(" ").toLowerCase().includes(search.toLowerCase()));
   if (invoices.length === 0) {
     return (
       <EmptyState
@@ -1588,8 +1618,17 @@ function Billing({ invoices, onCreate, onDelete }: { invoices: Invoice[]; onCrea
     );
   }
   return (
+    <div className="space-y-4">
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3">
+        <MiniStat label="Rechnungsbetrag offen*" value={currency.format(invoices.filter(i=>i.type==="Rechnung"&&i.status!=="BEZAHLT").reduce((n,i)=>n+i.total,0))}/>
+        <MiniStat label="Bezahlte Rechnungen" value={currency.format(invoices.filter(i=>i.type==="Rechnung"&&i.status==="BEZAHLT").reduce((n,i)=>n+i.total,0))}/>
+        <MiniStat label="Angebote" value={String(invoices.filter(i=>i.type==="Angebot").length)}/>
+      </div>
+      <p className="text-xs text-steel">* Bruttobeträge offener Rechnungen; Teilzahlungen werden nicht abgezogen.</p>
+      <div className="fek-stock-filters"><label className="fek-stock-search"><Search size={18}/><input aria-label="Belege suchen" placeholder="Beleg oder Kunde suchen" value={search} onChange={e=>setSearch(e.target.value)}/></label><select aria-label="Belege filtern" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Alle Belege</option><option value="open">Offene Rechnungen</option><option value="paid">Bezahlt</option><option value="quote">Angebote</option></select></div>
+      {!filtered.length&&<p className="rounded-md border p-4 text-sm text-steel">Keine passenden Belege.</p>}
     <Grid>
-      {invoices.map((invoice) => (
+      {filtered.map((invoice) => (
         <article key={invoice.id} className="animated-enter premium-card rounded-md p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -1613,51 +1652,13 @@ function Billing({ invoices, onCreate, onDelete }: { invoices: Invoice[]; onCrea
             <Download className="h-4 w-4" />
             PDF erstellen
           </a>
+          {invoice.type==="Rechnung"&&<label className="fek-form-label mt-3">Zahlungsstatus<select className="fek-action secondary w-full" disabled={saving===invoice.id} value={invoice.status==="BEZAHLT"?"BEZAHLT":invoice.status==="TEILWEISE_BEZAHLT"||invoice.status==="TEILZAHLUNG"?"TEILZAHLUNG":"OFFEN"} onChange={async e=>{setSaving(invoice.id);try{await onStatusChange(invoice.id,e.target.value)}finally{setSaving("")}}}><option value="OFFEN">Offen</option><option value="TEILZAHLUNG">Teilzahlung</option><option value="BEZAHLT">Bezahlt</option></select></label>}
           <button onClick={() => onDelete(invoice.id)} className="touch-button mt-2 w-full rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
             Beleg löschen
           </button>
         </article>
       ))}
-    </Grid>
-  );
-}
-
-function Inventory({ parts, onCreate, onDelete }: { parts: Part[]; onCreate: () => void; onDelete: (id: string) => void }) {
-  if (parts.length === 0) {
-    return (
-      <EmptyState
-        icon={Package}
-        title="Noch keine Teile im Lager"
-        description="Legen Sie echte Ersatzteile mit SKU, Einkaufspreis, Verkaufspreis und Mindestbestand an."
-        action="Neues Teil anlegen"
-        onAction={onCreate}
-      />
-    );
-  }
-  return (
-    <Grid>
-      {parts.map((part) => (
-        <article key={part.id} className="animated-enter premium-card rounded-md p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-black">{part.name}</h2>
-              <p className="text-sm text-steel">{part.sku}</p>
-            </div>
-            {part.quantity <= part.lowStockAt && <Badge value="ACHTUNG" label="Niedrig" />}
-          </div>
-          <dl className="mt-4 grid gap-2 text-sm">
-            <Info label="Bestand" value={`${part.quantity} Stk.`} strong />
-            <Info label="Einkauf" value={currency.format(part.purchasePrice)} />
-            <Info label="Verkauf" value={currency.format(part.sellingPrice)} />
-            <Info label="Marge" value={currency.format(part.sellingPrice - part.purchasePrice)} />
-            <Info label="Warnung ab" value={`${part.lowStockAt} Stk.`} />
-          </dl>
-          <button onClick={() => onDelete(part.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
-            Teil löschen
-          </button>
-        </article>
-      ))}
-    </Grid>
+    </Grid></div>
   );
 }
 
@@ -1784,7 +1785,7 @@ function Reports({ data, report, onCreate }: { data: AppData; report: { openInvo
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <MiniStat label="Monatsumsatz" value={currency.format(data.metrics.monthlyRevenue)} />
         <MiniStat label="Offene Rechnungen" value={String(report.openInvoices.length)} />
-        <MiniStat label="Teilegewinn Lager" value={currency.format(report.partsProfit)} />
+        <MiniStat label="Potenzielle Lager-Marge" value={currency.format(report.partsProfit)} />
         <MiniStat label="Fertige Jobs" value={String(data.workOrders.filter((order) => order.status === "FERTIG").length)} />
         <MiniStat label="Inspektionen" value={String(data.inspections.length)} />
       </div>
