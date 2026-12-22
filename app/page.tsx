@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Sparkles, ShieldCheck, Wrench, MapPin, Phone, Mail, MessageCircle, CalendarDays, ChevronRight } from "lucide-react";
+import { ArrowUpRight, Sparkles, ShieldCheck, Wrench, MapPin, Phone, Mail, MessageCircle, CalendarDays, ChevronRight, LayoutGrid } from "lucide-react";
 
 const whatsapp = "https://wa.me/4915168809303";
 const phone = "tel:+4915168809303";
@@ -50,7 +50,7 @@ export default function Home() {
       </section>
       <section id="kontakt" className="fek-contact">
         <div><p className="fek-eyebrow">Kontakt und Anfahrt</p><h2>Wir freuen uns auf Sie.</h2>
-          <p className="fek-address"><MapPin size={21}/> Birkenstraße 5<br/>71573 Allmersbach im Tal</p>
+          <p className="fek-address"><MapPin size={21} className="shrink-0"/><span>Birkenstraße 5<br/>71573 Allmersbach im Tal</span></p>
           <a className="fek-contact-link" href={phone}><Phone size={19}/> 0151 68809303</a>
           <a className="fek-contact-link" href="mailto:f.e.k-autopflege@outlook.de"><Mail size={19} className="shrink-0"/> <span className="break-all">f.e.k-autopflege@outlook.de</span></a>
         </div>
@@ -61,6 +61,11 @@ export default function Home() {
         </div>
       </section>
       <footer className="fek-footer"><Link href="/" className="fek-wordmark"><strong>F.E.K</strong><span>AUTOPFLEGE</span></Link><div><Link href="/impressum">Impressum</Link><Link href="/datenschutz">Datenschutz</Link><Link href="/admin">Mitarbeiter-Login</Link></div></footer>
+      <nav className="fek-mobile-nav" aria-label="Schnellnavigation">
+        <a href="#leistungen"><LayoutGrid size={21}/><span>Leistungen</span></a>
+        <Link href="/booking" className="fek-mobile-book"><CalendarDays size={21}/><span>Termin anfragen</span></Link>
+        <a href={phone}><Phone size={21}/><span>Anrufen</span></a>
+      </nav>
     </main>
   );
 }

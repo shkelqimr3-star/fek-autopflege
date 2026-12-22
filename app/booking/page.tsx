@@ -1,231 +1,103 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  CalendarDays,
-  CheckCircle2,
-  CircleHelp,
-  Sparkles,
-  ShieldCheck,
-  Send,
-  Wrench,
-  type LucideIcon
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, CircleHelp, Sparkles, ShieldCheck, Send, Wrench, Phone, MessageCircle } from "lucide-react";
+import Link from "next/link";
 
-const serviceCategories: { label: string; icon: LucideIcon }[] = [
-  { label: "Fahrzeugpolitur", icon: Sparkles },
-  { label: "Keramikversiegelung", icon: ShieldCheck },
-  { label: "KFZ-Service", icon: Wrench },
-  { label: "Sonstiges", icon: CircleHelp }
+const services = [
+  { label: "Fahrzeugpolitur", icon: Sparkles, description: "Lackpflege und neuer Glanz" },
+  { label: "Keramikversiegelung", icon: ShieldCheck, description: "Schutz und Pflege für den Lack" },
+  { label: "KFZ-Service", icon: Wrench, description: "Technische Anliegen rund ums Fahrzeug" },
+  { label: "Sonstiges", icon: CircleHelp, description: "Individuelle Anfrage oder Beratung" }
 ];
-
-function splitVehicle(value: FormDataEntryValue | null) {
-  const text = String(value || "").trim();
-  const [brand = "", ...model] = text.split(/\s+/);
-  return {
-    vehicleBrand: brand,
-    vehicleModel: model.join(" ") || "nicht angegeben"
-  };
-}
+const steps = ["Leistung", "Fahrzeug & Termin", "Kontakt"];
+const initial = { serviceType: "", vehicleBrand: "", vehicleModel: "", licensePlate: "", preferredDate: "", preferredTime: "", customerName: "", phone: "", email: "", message: "", gdprConsent: false };
+type Details = typeof initial;
 
 export default function BookingPage() {
-  const [selectedService, setSelectedService] = useState("");
+  const [values, setValues] = useState(initial);
+  const [step, setStep] = useState(0);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
-
+  const submitting = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const changedStep = useRef(false);
+  const [today, setToday] = useState("");
   useEffect(() => {
-    const service = new URLSearchParams(window.location.search).get("service");
-    if (service && serviceCategories.some(x => x.label === service)) setSelectedService(service);
+    const service = new URLSearchParams(location.search).get("service");
+    if (service && services.some(s => s.label === service)) setValues(v => ({...v, serviceType: service}));
+    setToday(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()));
   }, []);
-
-  const chooseService = (service: string) => {
-    setSelectedService(service);
-    window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
-  };
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-
-    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
-    const vehicle = splitVehicle(values.vehicle);
-    try {
-    const response = await fetch("/api/booking/request", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        customerName: values.customerName,
-        phone: values.phone,
-        whatsapp: values.phone,
-        ...vehicle,
-        licensePlate: values.licensePlate,
-        preferredDate: values.preferredDate,
-        preferredTime: values.preferredTime,
-        serviceType: values.serviceType,
-        gdprConsent: values.gdprConsent === "on",
-        message: values.message
-      })
-    });
-
-    setBusy(false);
-    if (!response.ok) {
-      const result = await response.json().catch(() => ({ error: "Ihre Anfrage konnte nicht gesendet werden." }));
-      setError(result.error || "Ihre Anfrage konnte nicht gesendet werden.");
-      return;
+  useEffect(() => {
+    if (changedStep.current) {
+      heading.current?.focus({preventScroll:true});
+      window.scrollTo({top:0, behavior:"instant"});
     }
-    setDone(true);
-    } catch {
-      setError("Die Anfrage konnte nicht gesendet werden. Bitte kontaktieren Sie uns telefonisch.");
-    } finally { setBusy(false); }
+  }, [step, done]);
+  const update = <K extends keyof Details>(key: K, value: Details[K]) => setValues(v => ({...v, [key]:value}));
+  const go = (n: number) => { changedStep.current = true; setStep(n); setError(""); };
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (step === 0 && !values.serviceType) { setError("Bitte wählen Sie eine Leistung."); return; }
+    if (step < 2) { go(step + 1); return; }
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/booking/request", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...values, whatsapp:values.phone})});
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        setError(result.error || "Ihre Anfrage konnte nicht gesendet werden.");
+        return;
+      }
+      changedStep.current = true; setDone(true);
+    } catch { setError("Die Anfrage konnte nicht gesendet werden. Bitte versuchen Sie es erneut oder rufen Sie uns an."); }
+    finally { submitting.current = false; setBusy(false); }
   };
-
-  if (done) {
-    return (
-      <main className="premium-shell grid min-h-screen place-items-center px-4 py-8 text-ink dark:text-slate-100">
-        <section className="animated-enter premium-card w-full max-w-xl rounded-md p-6 text-center sm:p-8">
-          <div className="card-body">
-            <div className="mx-auto grid h-16 w-16 place-items-center rounded-md bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
-              <CheckCircle2 className="h-8 w-8" />
-            </div>
-            <p className="mt-5 text-xs font-black uppercase tracking-[0.18em] text-steel">Anfrage gesendet</p>
-            <h1 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
-              Vielen Dank! Ihre Anfrage wurde gesendet. Wir melden uns schnellstmöglich.
-            </h1>
-          </div>
-        </section>
-      </main>
-    );
-  }
-
-  return (
-    <main className="premium-shell min-h-screen px-4 py-6 text-ink dark:text-slate-100 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        <a href="/" className="mb-5 inline-block text-sm font-bold text-steel">← Zur Startseite</a>
-        <section className="animated-enter premium-card rounded-md p-5 sm:p-8">
-          <div className="card-body">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.18em] text-signal">F.E.K Autopflege</p>
-                <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">Termin vereinbaren</h1>
-                <p className="mt-2 text-lg font-bold text-steel">Schnell – Einfach – Direkt</p>
-              </div>
-              <div className="rounded-md border border-slate-200 bg-white/70 px-3 py-2 text-xs font-black uppercase tracking-[0.14em] text-steel shadow-sm dark:border-white/10 dark:bg-white/5">
-                Allmersbach im Tal
-              </div>
-            </div>
-
-            <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {serviceCategories.map(({ label, icon: Icon }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => chooseService(label)}
-                  className="touch-button group rounded-md border border-slate-200 bg-white/75 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-signal hover:shadow-premium dark:border-white/10 dark:bg-white/5"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-11 w-11 place-items-center rounded-md bg-slate-100 text-ink transition group-hover:bg-ink group-hover:text-white dark:bg-white/10 dark:text-white dark:group-hover:bg-white dark:group-hover:text-ink">
-                      <Icon className="h-5 w-5" />
-                    </span>
-                    <span className="text-base font-black">{label}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            <p className="mt-4 text-sm font-semibold text-steel">
-              Nicht sicher, welchen Service Sie brauchen? Kontaktieren Sie uns einfach direkt.
-            </p>
-          </div>
-        </section>
-
-        <form ref={formRef} onSubmit={submit} className="animated-enter mt-6 rounded-md border border-black/10 bg-white/80 p-5 shadow-premium backdrop-blur-xl dark:border-white/10 dark:bg-[#111821]/85 sm:p-8">
-          <div className="flex items-center gap-3">
-            <div className="grid h-11 w-11 place-items-center rounded-md bg-ink text-white dark:bg-white dark:text-ink">
-              <CalendarDays className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-black tracking-tight">Ihre Anfrage</h2>
-              <p className="text-sm font-semibold text-steel">Wir prüfen den Wunschtermin und melden uns persönlich.</p>
-            </div>
-          </div>
-
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            <Field name="customerName" label="Name" required />
-            <Field name="phone" label="Telefonnummer" type="tel" required />
-            <Field name="vehicle" label="Fahrzeug Marke / Modell" required />
-            <Field name="licensePlate" label="Kennzeichen (optional)" />
-            <Field name="preferredDate" label="Wunschdatum" type="date" required />
-            <Field name="preferredTime" label="Wunschuhrzeit" type="time" required />
-            <label className="block text-sm font-bold text-steel md:col-span-2">
-              Service
-              <select
-                name="serviceType"
-                value={selectedService}
-                onChange={(event) => setSelectedService(event.target.value)}
-                required
-                className="mt-1 h-[52px] w-full rounded-md border border-slate-200 bg-white/80 px-3 text-ink outline-none transition focus:border-signal focus:ring-2 focus:ring-signal/10 dark:border-white/10 dark:bg-white/5 dark:text-white"
-              >
-                <option value="" disabled>Service auswählen</option>
-                {serviceCategories.map((service) => (
-                  <option key={service.label} value={service.label}>{service.label}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-sm font-bold text-steel md:col-span-2">
-              Nachricht / Bemerkung
-              <textarea
-                name="message"
-                rows={4}
-                className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none transition focus:border-signal focus:ring-2 focus:ring-signal/10 dark:border-white/10 dark:bg-white/5 dark:text-white"
-                placeholder="Kurz beschreiben, worum es geht."
-              />
-            </label>
-          </div>
-
-          <label className="mt-4 flex gap-3 text-sm text-steel"><input name="gdprConsent" type="checkbox" required className="mt-1 h-5 w-5"/> <span>Ich stimme der Verarbeitung meiner Angaben zur Bearbeitung dieser Anfrage zu. <a href="/datenschutz" className="underline">Datenschutz</a></span></label>
-
-          {error && (
-            <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-100">
-              {error}
-            </div>
-          )}
-
-          <button
-            disabled={busy}
-            className="touch-button mt-6 inline-flex w-full items-center justify-center gap-2 rounded-md bg-ink px-5 py-4 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:-translate-y-0.5 hover:bg-signal disabled:cursor-wait disabled:opacity-70 dark:bg-white dark:text-ink sm:w-auto sm:min-w-[240px]"
-          >
-            {busy ? "Anfrage wird gesendet" : "Termin anfragen"}
-            <Send className="h-4 w-4" />
-          </button>
-        </form>
-      </div>
-    </main>
+  const field = (name: Exclude<keyof Details, "gdprConsent">, label: string, type = "text", required = true, autoComplete?: string, placeholder?: string) => (
+    <label className="fek-book-field">{label}<input name={name} type={type} required={required} min={type === "date" ? today : undefined} value={values[name]} autoComplete={autoComplete} placeholder={placeholder} onChange={e => update(name, e.target.value)}/></label>
   );
-}
-
-function Field({
-  name,
-  label,
-  type = "text",
-  required = false
-}: {
-  name: string;
-  label: string;
-  type?: string;
-  required?: boolean;
-}) {
-  return (
-    <label className="block text-sm font-bold text-steel">
-      {label}
-      <input
-        name={name}
-        type={type}
-        required={required}
-        className="mt-1 h-[52px] w-full rounded-md border border-slate-200 bg-white/80 px-3 text-ink outline-none transition focus:border-signal focus:ring-2 focus:ring-signal/10 dark:border-white/10 dark:bg-white/5 dark:text-white"
-      />
-    </label>
-  );
+  return <main className="fek-book">
+    <header className="fek-book-header"><Link href="/" className="fek-wordmark"><strong>F.E.K</strong><span>AUTOPFLEGE</span></Link><Link href="/" className="fek-back"><ArrowLeft size={17}/> Startseite</Link></header>
+    <div className="fek-book-shell">
+      {done ? <section className="fek-book-card fek-success">
+        <CheckCircle2 size={54} strokeWidth={1.5}/><h1 ref={heading} tabIndex={-1}>Anfrage gesendet!</h1>
+        <p>Vielen Dank, {values.customerName}. Wir melden uns bei Ihnen, um den Termin zu bestätigen.</p>
+        <div className="fek-book-summary"><strong>{values.serviceType}</strong><span>{values.vehicleBrand} {values.vehicleModel}</span><span>{values.preferredDate.split("-").reverse().join(".")} · {values.preferredTime} Uhr (Wunschzeit)</span></div>
+        <Link href="/" className="fek-book-next">Zur Startseite <ArrowRight size={18}/></Link>
+      </section> : <>
+        <div className="fek-book-intro"><p className="fek-eyebrow">Allmersbach im Tal</p><h1>Termin anfragen.</h1><p>In drei einfachen Schritten. Wir bestätigen Ihren Termin persönlich.</p></div>
+        <ol className="fek-progress" aria-label="Fortschritt">
+          {steps.map((label,i)=><li key={label} aria-current={i===step?"step":undefined} className={i===step?"current":i<step?"complete":""}><button type="button" disabled={i>=step || busy} onClick={()=>go(i)}><span>{i<step?<Check size={16}/>:i+1}</span><strong>{label}</strong></button></li>)}
+        </ol>
+        <div className="fek-book-grid">
+          <form onSubmit={submit} className="fek-book-card">
+            <div className="fek-step" key={step}>
+              <h2 tabIndex={-1} ref={heading}>{["Welche Leistung benötigen Sie?", "Ihr Fahrzeug und Wunschtermin", "Wie erreichen wir Sie?"][step]}</h2>
+              {step===0 && <div className="fek-service-options" role="group" aria-label="Leistung auswählen">{services.map(({label,description,icon:Icon})=><button type="button" key={label} className={values.serviceType===label?"selected":""} aria-pressed={values.serviceType===label} onClick={()=>{update("serviceType",label);setError("");}}><Icon className="fek-option-icon" size={25}/><span><strong>{label}</strong><small>{description}</small></span><span className="fek-radio-mark">{values.serviceType===label&&<Check size={16}/>}</span></button>)}</div>}
+              {step===1 && <div className="fek-book-fields">
+                {field("vehicleBrand","Marke","text",true,undefined,"z. B. Audi")}
+                {field("vehicleModel","Modell","text",true,undefined,"z. B. A3")}
+                {field("licensePlate","Kennzeichen (optional)","text",false)}
+                {field("preferredDate","Wunschdatum","date")}
+                {field("preferredTime","Wunschuhrzeit","time")}
+              </div>}
+              {step===2 && <div className="fek-book-fields">
+                {field("customerName","Vor- und Nachname","text",true,"name")}
+                {field("phone","Telefonnummer","tel",true,"tel")}
+                {field("email","E-Mail (optional)","email",false,"email")}
+                <label className="fek-book-field full">Nachricht (optional)<textarea rows={3} value={values.message} onChange={e=>update("message",e.target.value)} placeholder="Was sollen wir beachten?"/></label>
+                <label className="fek-consent full"><input type="checkbox" required checked={values.gdprConsent} onChange={e=>update("gdprConsent",e.target.checked)}/><span>Ich stimme der Verarbeitung meiner Angaben zur Bearbeitung dieser Anfrage zu. <Link href="/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</Link></span></label>
+              </div>}
+            </div>
+            {error && <p className="fek-book-error" role="alert">{error}</p>}
+            <div className="fek-book-controls">{step>0&&<button type="button" className="fek-book-prev" disabled={busy} onClick={()=>go(step-1)}><ArrowLeft size={18}/> Zurück</button>}<button type="submit" className="fek-book-next" disabled={busy}>{busy?"Wird gesendet…":step===2?"Anfrage senden":"Weiter"}{step===2?<Send size={18}/>:<ArrowRight size={18}/>}</button></div>
+          </form>
+          <aside className="fek-book-aside"><h3>Ihre Anfrage</h3><div className="fek-book-summary"><strong>{values.serviceType||"Leistung auswählen"}</strong>{values.vehicleBrand&&<span>{values.vehicleBrand} {values.vehicleModel}</span>}{values.preferredDate&&<span>{values.preferredDate.split("-").reverse().join(".")} {values.preferredTime&&"· "+values.preferredTime+" Uhr"}</span>}<small>Unverbindliche Anfrage · Termin nach Bestätigung</small></div><h3>Fragen?</h3><a href="tel:+4915168809303"><Phone size={18}/> 0151 68809303</a><a href="https://wa.me/4915168809303"><MessageCircle size={18}/> WhatsApp</a></aside>
+        </div>
+      </>}
+      <footer className="fek-book-footer"><Link href="/impressum">Impressum</Link><Link href="/datenschutz">Datenschutz</Link></footer>
+    </div>
+  </main>;
 }

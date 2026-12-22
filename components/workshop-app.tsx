@@ -313,6 +313,20 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [checkedInVehicles, setCheckedInVehicles] = useState<Record<string, boolean>>({});
 
   const visibleModules = role ? modules.filter((module) => roleModules[role].includes(module.id)) : modules;
+  const quickModules = ["dashboard", role === "Mechanic" ? "orders" : "calendar", "checkin", "vehicles"].map(id => visibleModules.find(m => m.id === id)).filter((m): m is (typeof modules)[number] => !!m);
+  const navigateTo = (module: (typeof modules)[number]["id"]) => {
+    if (!visibleModules.some(m => m.id === module)) return;
+    setActive(module); setQuery(""); setMobileNavOpen(false);
+    window.scrollTo({top: 0, behavior: "instant"});
+  };
+  useEffect(() => {
+    if (!mobileNavOpen && !createKind) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape" && mobileNavOpen) setMobileNavOpen(false); };
+    window.addEventListener("keydown", escape);
+    return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", escape); };
+  }, [mobileNavOpen, createKind]);
   const currentModule = visibleModules.find((module) => module.id === active) ?? visibleModules[0] ?? modules[0];
   const updateOrderStatus = (orderId: string, status: string) => {
     setOrderStatuses((current) => ({ ...current, [orderId]: status }));
@@ -485,13 +499,13 @@ export function WorkshopApp({ data }: { data: AppData }) {
 
   return (
     <main className={clsx(dark && "dark")}>
-      <div className="premium-shell min-h-screen text-ink transition-colors dark:text-slate-100">
+      <div className="fek-admin premium-shell min-h-screen text-ink transition-colors dark:text-slate-100">
         <header className="sticky top-0 z-40 border-b border-black/10 bg-white/80 shadow-[0_10px_35px_rgba(16,24,32,0.07)] backdrop-blur-xl dark:border-white/10 dark:bg-[#0d131b]/90">
-          <div className="mx-auto flex max-w-[1500px] items-center gap-3 px-4 py-3 sm:px-6">
+          <div className="fek-admin-header mx-auto flex max-w-[1500px] items-center gap-3 px-4 py-3 sm:px-6">
             <button
               className="rounded-md border border-slate-200 bg-white/80 p-2 shadow-sm transition hover:-translate-y-0.5 hover:border-signal dark:border-white/10 dark:bg-white/5 lg:hidden"
               onClick={() => setMobileNavOpen(true)}
-              aria-label="Navigation öffnen"
+              aria-label="Navigation öffnen" aria-expanded={mobileNavOpen}
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -545,33 +559,34 @@ export function WorkshopApp({ data }: { data: AppData }) {
           </div>
         </header>
 
-        <div className="mx-auto grid max-w-[1500px] grid-cols-1 lg:grid-cols-[280px_1fr]">
-          <aside className="sticky top-[65px] hidden h-[calc(100vh-65px)] border-r border-black/10 bg-white/75 px-4 py-5 backdrop-blur-xl dark:border-white/10 dark:bg-[#0d131b]/80 lg:block">
-            <Navigation active={active} setActive={setActive} modules={visibleModules} />
+        <div className="mx-auto grid max-w-[1500px] grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <aside className="sticky top-[65px] hidden h-[calc(100vh-65px)] overflow-y-auto border-r border-black/10 bg-white/75 px-4 py-5 backdrop-blur-xl dark:border-white/10 dark:bg-[#0d131b]/80 lg:block">
+            <Navigation active={active} setActive={navigateTo} modules={visibleModules} />
           </aside>
 
           {mobileNavOpen && (
-            <div className="fixed inset-0 z-50 bg-black/40 lg:hidden">
-              <div className="h-full w-[86vw] max-w-sm bg-white p-4 shadow-premium dark:bg-[#111821]">
+            <div className="fek-drawer-overlay fixed inset-0 z-50 bg-black/40 lg:hidden" onClick={()=>setMobileNavOpen(false)}>
+              <div role="dialog" aria-modal="true" aria-label="Navigation" onClick={e=>e.stopPropagation()} className="fek-drawer h-full w-[86vw] max-w-sm bg-white p-4 shadow-premium dark:bg-[#111821]">
                 <div className="mb-4 flex items-center justify-between">
-                  <Brand compact />
-                  <button className="rounded-md border border-slate-200 p-2 dark:border-white/10" onClick={() => setMobileNavOpen(false)}>
+                  <Brand />
+                  <button className="rounded-md border border-slate-200 p-2 dark:border-white/10" onClick={() => setMobileNavOpen(false)} aria-label="Navigation schließen">
                     <X className="h-5 w-5" />
                   </button>
                 </div>
                 <Navigation
                   modules={visibleModules}
                   active={active}
-                  setActive={(module) => {
-                    setActive(module);
-                    setMobileNavOpen(false);
-                  }}
+                  setActive={navigateTo}
                 />
+                <div className="mt-4 grid gap-2 border-t border-slate-200 pt-4 dark:border-white/10">
+                  <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={exportData}><Download className="h-5 w-5"/> Daten exportieren</button>
+                  <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={async()=>{await fetch("/api/auth/logout",{method:"POST"});setMobileNavOpen(false);setRole(null);}}><LogOut className="h-5 w-5"/> Abmelden</button>
+                </div>
               </div>
             </div>
           )}
 
-          <section className="px-4 py-5 sm:px-6 lg:px-8">
+          <section className="fek-admin-main min-w-0 px-4 py-5 sm:px-6 lg:px-8">
             {error && (
               <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-100">
                 {error}
@@ -598,11 +613,12 @@ export function WorkshopApp({ data }: { data: AppData }) {
               </div>
             </div>
 
+            <div key={active} className="fek-module-content">
             {active === "dashboard" && (
               <Dashboard
                 data={appData}
                 role={role}
-                setActive={setActive}
+                setActive={navigateTo}
                 orderStatuses={orderStatuses}
                 onStatusChange={updateOrderStatus}
                 onBookingAction={handleBookingRequest}
@@ -628,8 +644,13 @@ export function WorkshopApp({ data }: { data: AppData }) {
             {active === "inspection" && <InspectionModule inspections={appData.inspections} packages={appData.packages} onCreate={() => setCreateKind("inspection")} />}
             {active === "settings" && <AdminSettings settings={appData.settings} onSave={saveSettings} />}
             {active === "roles" && <Roles staff={appData.staff} onCreate={() => setCreateKind("staff")} onDelete={(id) => deleteRecord("staff", id)} />}
+            </div>
           </section>
         </div>
+        <nav className="fek-admin-bottom lg:hidden" aria-label="Schnellnavigation">
+          {quickModules.map(m => <button key={m.id} aria-current={active === m.id ? "page" : undefined} onClick={()=>navigateTo(m.id)}><m.icon className="h-5 w-5"/><span>{m.id === "dashboard" ? "Übersicht" : m.id === "calendar" ? "Termine" : m.label}</span></button>)}
+          <button aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(true)}><Menu className="h-5 w-5"/><span>Mehr</span></button>
+        </nav>
         {createKind && <CreateDialog kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
       </div>
     </main>
@@ -838,8 +859,9 @@ function Navigation({
           <button
             key={module.id}
             onClick={() => setActive(module.id)}
+            aria-current={active === module.id ? "page" : undefined}
             className={clsx(
-              "group flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-semibold transition duration-200 hover:-translate-y-0.5",
+              "group flex min-h-[44px] w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-semibold transition duration-200 hover:-translate-y-0.5",
               active === module.id
                 ? "nav-indicator bg-ink text-white shadow-lg shadow-ink/20 dark:bg-white dark:text-ink dark:shadow-white/10"
                 : "text-graphite hover:bg-white/80 hover:shadow-sm dark:text-slate-200 dark:hover:bg-white/10"
@@ -984,9 +1006,9 @@ function CreateDialog({
   const current = config[kind];
 
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/45 px-4 backdrop-blur-sm">
+    <div className="fek-create-overlay fixed inset-0 z-[80] grid place-items-center bg-black/45 px-4 backdrop-blur-sm">
       <form
-        className="animated-enter premium-card max-h-[90vh] w-full max-w-2xl overflow-auto rounded-md p-5"
+        className="fek-create-dialog animated-enter premium-card max-h-[90vh] w-full max-w-2xl overflow-auto rounded-md p-5" role="dialog" aria-modal="true" aria-label={current.title}
         onSubmit={(event) => {
           event.preventDefault();
           const formData = new FormData(event.currentTarget);

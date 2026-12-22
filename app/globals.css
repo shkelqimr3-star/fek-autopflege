@@ -289,3 +289,125 @@ textarea {
 .fek-contact{display:grid;grid-template-columns:1fr .7fr;gap:32px;padding-top:52px;padding-bottom:58px;background:#121212;border-top:1px solid var(--fek-border);border-bottom:1px solid var(--fek-border)}.fek-contact-actions{display:grid;gap:10px;align-content:center}.fek-address,.fek-contact-link{display:flex;align-items:center;gap:12px;color:#c4c4c4;margin-top:18px;font-size:15px;line-height:1.5}.fek-footer{padding-top:26px;padding-bottom:26px;display:flex;align-items:center;justify-content:space-between;gap:24px}
 @media(max-width:760px){.fek-header{gap:10px;padding-top:16px;padding-bottom:16px}.fek-header nav{display:none}.fek-wordmark strong{font-size:24px}.fek-wordmark span{font-size:10px}.fek-small-cta{padding:10px}.fek-hero{grid-template-columns:1fr;gap:28px;padding-top:45px;padding-bottom:42px}.fek-hero h1{font-size:clamp(47px,12vw,70px)}.fek-intro{font-size:16px}.fek-actions .fek-btn{flex:1;white-space:nowrap;padding:12px 13px}.fek-brand-panel{min-height:0}.fek-section{padding-top:35px;padding-bottom:35px}.fek-section-head{display:block}.fek-section-head>p{margin-top:11px}.fek-service-grid{grid-template-columns:1fr}.fek-service{padding:22px}.fek-service-icon{margin-bottom:20px}.fek-contact{grid-template-columns:1fr;padding-top:36px;padding-bottom:36px}.fek-footer{align-items:flex-start;flex-direction:column;gap:12px}.fek-footer>div{flex-wrap:wrap;gap:15px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.fek-btn{transition:none}.fek-btn:hover{transform:none}}
+
+/* F.E.K — lightweight motion, touch navigation and booking flow. */
+html{scroll-behavior:smooth}
+@keyframes fekAppear{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fekDrawer{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+.fek-hero-copy>*{animation:fekAppear .55s cubic-bezier(.2,.8,.2,1) both}
+.fek-hero-copy h1{animation-delay:70ms}
+.fek-hero-copy .fek-intro{animation-delay:140ms}
+.fek-hero-copy .fek-actions,.fek-hero-copy .fek-note{animation-delay:200ms}
+.fek-brand-panel{animation:fekAppear .65s .12s both}
+.fek-service{transition:border-color .2s,background .2s,transform .2s}
+.fek-service a{min-height:44px;margin-top:12px}
+.fek-service a svg{transition:transform .2s}
+.fek-btn:active,.fek-book-next:active,.fek-service-options button:active{transform:scale(.985)}
+.fek-mobile-nav{display:none}
+.fek-site :focus-visible,.fek-book :focus-visible,.fek-admin :focus-visible{outline:2px solid #9a9a9a;outline-offset:3px}
+@media(hover:hover){.fek-service:hover{border-color:#666;background:#191919;transform:translateY(-3px)}.fek-service a:hover svg{transform:translateX(4px)}}
+@media(max-width:760px){
+ .fek-site{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+ .fek-header,.fek-hero,.fek-section,.fek-contact,.fek-footer{padding-left:18px;padding-right:18px}
+ .fek-header{padding-top:12px;padding-bottom:12px}
+ .fek-small-cta{min-height:44px}
+ .fek-hero{padding-top:32px;gap:24px}
+ .fek-hero h1{margin:18px 0}
+ .fek-actions{margin-top:22px}
+ .fek-actions .fek-btn{flex:1 1 140px}
+ .fek-brand-panel{box-shadow:0 10px 24px #000}
+ .fek-service-grid{gap:10px}
+ .fek-service{padding:18px}
+ .fek-service-icon{width:44px;height:44px;margin-bottom:14px}
+ .fek-service h3{margin-bottom:5px}
+ .fek-service p{font-size:15px}
+ .fek-mobile-nav{position:fixed;bottom:0;inset-inline:0;z-index:40;display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:6px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0d0d0df5;border-top:1px solid #333;box-shadow:0 -8px 24px #0005}
+ .fek-mobile-nav a{min-height:55px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;font-size:11px;font-weight:650;color:#ccc;border-radius:8px}
+ .fek-mobile-nav a.fek-mobile-book{background:#f5f5f3;color:#0a0a0a;font-size:12px}
+}
+.fek-book{min-height:100dvh;background:#0b0b0b;color:#f6f6f4;padding:0 20px max(24px,env(safe-area-inset-bottom));color-scheme:dark;overflow-wrap:anywhere}
+.fek-book-header{max-width:1070px;margin:auto;padding:17px 0;border-bottom:1px solid #2d2d2d;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fek-back{display:flex;align-items:center;gap:7px;min-height:44px;color:#c6c6c6;font-size:13px;font-weight:600;white-space:nowrap}
+.fek-book-shell{max-width:1000px;margin:0 auto}
+.fek-book-intro{margin:32px 0 25px;animation:fekAppear .4s both}
+.fek-book-intro h1,.fek-success h1{font-size:clamp(34px,6vw,60px);font-weight:800;letter-spacing:-.055em;line-height:1.12;margin:9px 0}
+.fek-book-intro>p:last-child,.fek-success>p{color:#b6b6b6;line-height:1.6}
+.fek-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:22px}
+.fek-progress li{border-bottom:3px solid #353535;padding-bottom:10px}
+.fek-progress li.current,.fek-progress li.complete{border-color:#f5f5f3}
+.fek-progress button{display:flex;gap:8px;align-items:center;text-align:left;width:100%;font-size:13px;color:#a6a6a6;min-height:44px}
+.fek-progress button span{display:grid;place-items:center;flex:none;width:29px;height:29px;border:1px solid #555;border-radius:50%}
+.fek-progress li.current button,.fek-progress li.complete button{color:white}
+.fek-progress li.current button span,.fek-progress li.complete button span{background:#eee;color:#101010;border-color:#eee}
+.fek-book-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;align-items:start}
+.fek-book-card,.fek-book-aside{border:1px solid #333;background:#151515;border-radius:14px;padding:clamp(17px,3vw,30px);min-width:0}
+.fek-step{animation:fekAppear .24s both}
+.fek-step h2{font-size:clamp(22px,3vw,30px);font-weight:750;line-height:1.2;letter-spacing:-.04em;margin-bottom:20px;outline:none}
+.fek-service-options{display:grid;gap:10px}
+.fek-service-options button{display:flex;align-items:center;gap:13px;text-align:left;padding:15px 13px;border:1px solid #454545;border-radius:9px;min-height:76px;background:#1a1a1a;transition:border-color .18s,background .18s,transform .18s}
+.fek-service-options button.selected{border-color:#f1f1f1;background:#292929}
+.fek-option-icon,.fek-radio-mark{flex:none}
+.fek-radio-mark{display:grid;place-items:center;margin-left:auto;border:1px solid #777;width:24px;height:24px;border-radius:50%}
+.selected .fek-radio-mark{background:#f1f1f1;color:#111;border-color:#f1f1f1}
+.fek-service-options strong,.fek-service-options small{display:block}
+.fek-service-options small{font-size:12px;line-height:1.4;margin-top:4px;color:#b9b9b9}
+.fek-book-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+.fek-book-field{display:flex;flex-direction:column;gap:7px;font-size:14px;font-weight:650;min-width:0}
+.fek-book-field input,.fek-book-field textarea{appearance:none;min-width:0;width:100%;min-height:52px;padding:12px;border:1px solid #4b4b4b;background:#202020;border-radius:8px;color:#fff;font-size:16px;font-weight:400}
+.fek-book-field input:focus,.fek-book-field textarea:focus{border-color:#eee;outline:none}
+.fek-book-field input::placeholder,.fek-book-field textarea::placeholder{color:#999}
+.fek-book-fields .full{grid-column:1/-1}
+.fek-consent{display:flex;gap:12px;align-items:flex-start;color:#c5c5c5;font-size:13px;line-height:1.6}
+.fek-consent input{flex:none;width:22px;height:22px;margin-top:2px;accent-color:#e4e4e4}
+.fek-consent a{text-decoration:underline}
+.fek-book-controls{display:flex;gap:10px;margin-top:24px}
+.fek-book-next,.fek-book-prev{min-height:52px;display:flex;justify-content:center;align-items:center;gap:9px;font-weight:750;border-radius:8px;padding:12px 16px;transition:opacity .2s,transform .2s}
+.fek-book-next{flex:1;background:#f5f5f3;color:#111}
+.fek-book-prev{border:1px solid #555;color:#eee}
+.fek-book-next:disabled,.fek-book-prev:disabled{opacity:.55}
+.fek-book-aside h3{font-size:16px;font-weight:750;margin:0 0 12px}
+.fek-book-summary{display:grid;gap:7px;background:#202020;border:1px solid #393939;border-radius:9px;padding:14px;margin-bottom:25px;font-size:14px;color:#ccc}
+.fek-book-summary strong{color:#fff}.fek-book-summary small{color:#aaa;font-size:12px;line-height:1.5}
+.fek-book-aside a{display:flex;align-items:center;gap:9px;min-height:44px;color:#ddd;font-size:14px}
+.fek-book-error{padding:12px;margin-top:16px;border:1px solid #a34a4a;background:#3b2020;color:#ffdddd;border-radius:8px;font-size:14px}
+.fek-book-footer{display:flex;justify-content:center;gap:18px;color:#aaa;font-size:13px;margin-top:25px}
+.fek-success{max-width:570px;margin:45px auto;text-align:center;animation:fekAppear .4s both}
+.fek-success>svg{margin:0 auto 15px;color:#8fdbac}
+.fek-success .fek-book-summary{margin:22px 0}
+.fek-admin-bottom{display:none}
+.fek-module-content{min-width:0;animation:fekAppear .22s both}
+.fek-drawer{overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(24px + env(safe-area-inset-bottom));animation:fekDrawer .22s ease-out both}
+.fek-create-dialog{overscroll-behavior:contain;max-height:90dvh}
+.fek-create-dialog:hover{transform:none}
+@media(max-width:1023px){
+ .fek-admin-main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+ .fek-admin-bottom{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset-inline:0;bottom:0;z-index:40;background:#fff;border-top:1px solid #dce1e8;padding:6px 5px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -5px 25px #10182012}
+ .dark .fek-admin-bottom{background:#111821;border-color:#333}
+ .fek-admin-bottom button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:55px;min-width:0;font-size:10px;font-weight:700;color:#667085;border-radius:7px}
+ .fek-admin-bottom button[aria-current]{background:#e8ebef;color:#101820}
+ .dark .fek-admin-bottom button[aria-current]{background:#263343;color:white}
+ .fek-admin-bottom button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .fek-admin-header>button:last-child{margin-left:auto;flex-shrink:0}
+ .fek-admin-header>button:first-child{min-width:44px;min-height:44px}
+}
+@media(max-width:640px){
+ .fek-book{padding-inline:14px}
+ .fek-book-intro{margin:23px 0 18px}
+ .fek-book-grid{grid-template-columns:1fr}
+ .fek-book-fields{grid-template-columns:1fr;gap:13px}
+ .fek-progress button{flex-direction:column;gap:5px;align-items:center;text-align:center;font-size:11px}
+ .fek-progress button span{width:26px;height:26px}
+ .fek-progress{margin-bottom:14px}
+ .fek-book-card,.fek-book-aside{border-radius:11px}
+ .fek-book-aside{padding:17px}
+ .fek-book-controls{position:sticky;bottom:0;z-index:2;background:#151515;padding:10px 0 max(6px,env(safe-area-inset-bottom));margin-top:14px}
+ .fek-book-header .fek-wordmark{gap:6px}
+ .fek-admin input:not([type=checkbox]):not([type=radio]),.fek-admin select,.fek-admin textarea{font-size:16px;max-width:100%}
+ .fek-admin-header{gap:7px;padding-inline:12px}
+ .fek-admin-header .scan-line{display:none}
+ .fek-admin-header .truncate{text-overflow:ellipsis;white-space:nowrap}
+ .fek-create-overlay{place-items:end center;padding:0}
+ .fek-create-dialog{max-height:calc(100dvh - 24px);border-radius:14px 14px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+@media(hover:none){.premium-card:hover,.fek-btn:hover{transform:none}.scan-line::after{animation:none;opacity:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.fek-hero-copy>*,.fek-brand-panel,.fek-step,.fek-module-content,.fek-drawer{animation:none!important}}
