@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ComponentType, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent, type PointerEvent } from "react";
 import {
   ArrowRight,
   BadgeEuro,
@@ -293,6 +293,8 @@ const workOrderFlow = [
 
 export function WorkshopApp({ data }: { data: AppData }) {
   const [appData, setAppData] = useState<AppData>(data);
+  const [dataReady,setDataReady]=useState(false);
+  const sessionEpoch=useRef(0);
   const [active, setActive] = useState<(typeof modules)[number]["id"]>("dashboard");
   const [query, setQuery] = useState("");
   const [dark, setDark] = useState(false);
@@ -335,13 +337,20 @@ export function WorkshopApp({ data }: { data: AppData }) {
       .catch(() => {setOrderStatuses(Object.fromEntries(appData.workOrders.map(o=>[o.id,o.status])));setError("Status konnte nicht gespeichert werden.");});
   };
 
+  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setCreateKind(null);setCheckedInVehicles({});};
   const refreshData = async () => {
-    const response = await fetch("/api/data", { cache: "no-store" });
-    if (response.ok) {
-      const nextData = (await response.json()) as AppData;
-      setAppData(nextData);
-      setOrderStatuses(Object.fromEntries(nextData.workOrders.map((order) => [order.id, order.status])));
-    } else { setError("Daten konnten nicht geladen werden. Bitte erneut versuchen."); }
+    const epoch=sessionEpoch.current;
+    try{
+      const response=await fetch("/api/data",{cache:"no-store"});
+      if(epoch!==sessionEpoch.current)return;
+      if(response.status===401){clearPrivateData();setRole(null);setError("Sitzung abgelaufen. Bitte erneut anmelden.");return;}
+      if(!response.ok)throw Error();
+      const nextData=(await response.json()) as AppData;
+      if(epoch!==sessionEpoch.current)return;
+      setAppData(nextData);setDataReady(true);
+      setOrderStatuses(Object.fromEntries(nextData.workOrders.map(order=>[order.id,order.status])));
+      setError("");
+    }catch{if(epoch===sessionEpoch.current)setError("Daten konnten nicht geladen werden. Bitte erneut versuchen.");}
   };
 
   useEffect(() => {
@@ -356,6 +365,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
         }
         if(!statusResponse.ok || !meResponse.ok)setError("Verbindung zum Server fehlgeschlagen. Bitte erneut versuchen.");
         setNeedsSetup(statusResponse.ok && !status.hasUsers);
+      } catch {
+        setError("Verbindung zum Server fehlgeschlagen. Bitte erneut versuchen.");
       } finally {
         setAuthChecked(true);
       }
@@ -492,7 +503,9 @@ export function WorkshopApp({ data }: { data: AppData }) {
         dark={dark}
         setDark={setDark}
         needsSetup={needsSetup}
+        connectionError={error}
         onAuthenticated={async (nextRole) => {
+          clearPrivateData();
           setRole(nextRole);
           setActive("dashboard");
           setNeedsSetup(false);
@@ -501,6 +514,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
       />
     );
   }
+
+  if(!dataReady)return <main className="premium-shell grid min-h-screen place-items-center px-4"><div className="premium-card max-w-md rounded-lg p-6 text-center"><h1 className="text-xl font-black">{error?"Daten vorübergehend nicht verfügbar":"Werkstattdaten werden geladen"}</h1>{error&&<p className="mt-3 text-sm text-steel">{error}</p>}<button className="fek-action mt-4 w-full" onClick={()=>refreshData()}>Erneut versuchen</button><button className="fek-action secondary mt-2 w-full" onClick={async()=>{const r=await fetch("/api/auth/logout",{method:"POST"});if(r.ok){clearPrivateData();setRole(null);}else setError("Abmeldung fehlgeschlagen.");}}>Abmelden</button></div></main>;
 
   return (
     <main className={clsx(dark && "dark")}>
@@ -538,7 +553,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
               onClick={async () => {
                 const response=await fetch("/api/auth/logout", { method: "POST" });
                 if(!response.ok){setError("Abmeldung fehlgeschlagen. Bitte erneut versuchen.");return;}
-                setRole(null);
+                clearPrivateData();setRole(null);
               }}
               className="hidden rounded-md border border-slate-200 bg-white/70 px-3 py-2 text-sm font-semibold text-graphite shadow-sm transition hover:-translate-y-0.5 hover:border-signal hover:text-signal dark:border-white/10 dark:bg-white/5 dark:text-slate-200 sm:inline-flex"
             >
@@ -586,7 +601,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 />
                 <div className="mt-4 grid gap-2 border-t border-slate-200 pt-4 dark:border-white/10">
                   <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={exportData}><Download className="h-5 w-5"/> Daten exportieren</button>
-                  <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={async()=>{const response=await fetch("/api/auth/logout",{method:"POST"});if(!response.ok){setError("Abmeldung fehlgeschlagen.");return;}setMobileNavOpen(false);setRole(null);}}><LogOut className="h-5 w-5"/> Abmelden</button>
+                  <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={async()=>{const response=await fetch("/api/auth/logout",{method:"POST"});if(!response.ok){setError("Abmeldung fehlgeschlagen.");return;}setMobileNavOpen(false);clearPrivateData();setRole(null);}}><LogOut className="h-5 w-5"/> Abmelden</button>
                 </div>
               </div>
             </div>
@@ -672,11 +687,13 @@ function LoginScreen({
   dark,
   setDark,
   needsSetup,
+  connectionError,
   onAuthenticated
 }: {
   dark: boolean;
   setDark: (value: boolean) => void;
   needsSetup: boolean;
+  connectionError?:string;
   onAuthenticated: (role: UserRole) => void;
 }) {
   const [formError, setFormError] = useState("");
@@ -736,6 +753,7 @@ function LoginScreen({
           <div className="grid gap-3">
             <form className="premium-card rounded-md p-5" onSubmit={submitAuth}>
               <div className="card-body">
+                {connectionError&&<p role="alert" className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">{connectionError}</p>}
                 <div className="text-xs font-black uppercase tracking-[0.18em] text-signal">
                   {needsSetup ? "Ersteinrichtung" : "Sicherer Login"}
                 </div>
@@ -1851,7 +1869,7 @@ function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave
           <FieldInput name="website" label="Website" defaultValue={settings.website ?? ""} />
           <FieldInput name="taxNumber" label="Steuernummer" defaultValue={settings.taxNumber ?? ""} />
           <FieldInput name="vatRate" label="MwSt. %" type="number" defaultValue={String(settings.vatRate)} />
-          <FieldInput name="invoicePrefix" label="Rechnungspräfix" defaultValue={settings.invoicePrefix} />
+          <p className="text-sm text-steel">Rechnungspräfix: {settings.invoicePrefix} (fest)</p>
           <p className="text-sm text-steel">Nächste Belegnummer: {settings.nextInvoiceNumber} (automatisch)</p>
           <label className="sm:col-span-2 text-sm font-bold text-steel">
             Öffnungszeiten
