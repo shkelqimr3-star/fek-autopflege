@@ -29,10 +29,10 @@ function Due({label,date}:{label:string;date?:string|null}) {
 }
 function Fact({label,value}:{label:string;value:string}) {return <div className="min-w-0"><dt className="text-xs font-semibold text-steel">{label}</dt><dd className="mt-1 break-words font-bold">{value||"–"}</dd></div>;}
 
-export function VehicleFiles({vehicles,data,role,onEdit,onCreate,onDelete}:{
-  vehicles:Vehicle[];data:AppData;role:UserRole;onEdit:(v:Vehicle)=>void;onCreate:()=>void;onDelete:(id:string)=>void
+export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreate,onDelete}:{
+  initialVehicleId?:string|null;vehicles:Vehicle[];data:AppData;role:UserRole;onEdit:(v:Vehicle)=>void;onCreate:()=>void;onDelete:(id:string)=>void
 }) {
-  const [selectedId,setSelectedId]=useState<string|null>(null);
+  const [selectedId,setSelectedId]=useState<string|null>(initialVehicleId??null);
   const [filter,setFilter]=useState<Filter>("all");
   const [search,setSearch]=useState("");
   const selected=data.vehicles.find(v=>v.id===selectedId);

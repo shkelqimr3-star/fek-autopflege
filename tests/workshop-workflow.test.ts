@@ -1,0 +1,35 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {customerRecords,weekDays,localDayKey,validAppointmentRange,intersectAppointments,overlappingIds,nextOrderStatus,closedOrder,orderMatches} from "../lib/workshop-workflow";
+import type {Appointment,AppData,WorkOrder} from "../lib/workshop-types";
+const apt=(id:string,start:string,end:string,status="BESTAETIGT")=>({id,startsAt:start,endsAt:end,status,customer:{id:"a"}} as Appointment);
+test("calendar week starts Monday and spans year boundary",()=>{
+ assert.deepEqual(weekDays(new Date(2027,0,1,12)).map(localDayKey),["2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03"]);
+});
+test("appointment ranges reject invalid or reversed dates and default to one hour",()=>{
+ assert.equal(validAppointmentRange("invalid"),null);
+ assert.equal(validAppointmentRange("2026-12-23T09:00Z","2026-12-23T09:00Z"),null);
+ assert.equal(validAppointmentRange("2026-12-23T09:00Z","2026-12-23T08:00Z"),null);
+ assert.equal(validAppointmentRange("2026-12-23T09:00Z")?.to.toISOString(),"2026-12-23T10:00:00.000Z");
+});
+test("daily calendar includes overnight appointments but excludes those ending at midnight",()=>{
+ const a=[apt("overnight","2026-12-22T23:00Z","2026-12-23T01:00Z"),apt("previous","2026-12-22T22:00Z","2026-12-23T00:00Z"),apt("next","2026-12-24T00:00Z","2026-12-24T01:00Z")];
+ assert.deepEqual(intersectAppointments(a,new Date("2026-12-23T00:00Z"),new Date("2026-12-24T00:00Z")).map(a=>a.id),["overnight"]);
+});
+test("overlap warning ignores cancelled, completed and touching appointments",()=>{
+ const a=[apt("a","2026-12-23T09:00Z","2026-12-23T10:00Z"),apt("b","2026-12-23T09:30Z","2026-12-23T10:00Z"),apt("c","2026-12-23T10:00Z","2026-12-23T11:00Z"),apt("d","2026-12-23T09:00Z","2026-12-23T11:00Z","STORNIERT"),apt("e","2026-12-23T09:00Z","2026-12-23T11:00Z","ABGESCHLOSSEN")];
+ assert.deepEqual([...overlappingIds(a)].sort(),["a","b"]);
+});
+test("customer history links by exact ID and respects visible roles",()=>{
+ const data={vehicles:[{id:"v",customerId:"a"},{id:"x",customerId:"b"}],appointments:[apt("t","2026-12-23T09:00Z","2026-12-23T10:00Z")],workOrders:[{id:"o",customer:{id:"a"}},{id:"x",customer:{id:"b"}}],invoices:[{id:"i",customer:{id:"a"}},{id:"x",customer:{id:"b"}}]} as AppData;
+ assert.deepEqual(customerRecords(data,"a","Admin").orders.map(o=>o.id),["o"]);
+ assert.deepEqual(customerRecords(data,"a","Reception").orders,[]);
+ assert.deepEqual(customerRecords(data,"a","Mechanic").invoices,[]);
+ assert.deepEqual(customerRecords(data,"a","Admin").vehicles.map(v=>v.id),["v"]);
+ assert.deepEqual(customerRecords(data,"a","Reception").invoices.map(i=>i.id),["i"]);
+});
+test("order workflow and search handle status and license plate",()=>{
+ assert.equal(nextOrderStatus("WARTET_AUF_TEILE"),"IN_ARBEIT");assert.equal(nextOrderStatus("ABGEHOLT"),undefined);assert.equal(closedOrder("FERTIG"),true);assert.equal(closedOrder("IN_ARBEIT"),false);
+ const order={number:"KA-12",customer:{name:"Test Kunde"},vehicle:{licensePlate:"WN AB 123",brand:"Audi",model:"A3"},customerComplaint:"Ölservice"} as WorkOrder;
+ assert.equal(orderMatches(order,"wn ab"),true);assert.equal(orderMatches(order,"ölservice"),true);assert.equal(orderMatches(order,"unknown"),false);
+});
