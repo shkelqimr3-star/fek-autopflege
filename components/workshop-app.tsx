@@ -32,6 +32,7 @@ import {
   X
 } from "lucide-react";
 import clsx from "clsx";
+import { RecordEditor, OrderMaterials, type EditorField } from "@/components/record-editor";
 import { Inventory, type Part } from "@/components/inventory";
 import { currency, formatDate, formatTime, number, whatsappLink } from "@/lib/format";
 
@@ -63,6 +64,7 @@ type Vehicle = {
   lastOilService?: string | null;
   nextOilService?: string | null;
   reminders?: Reminder[];
+  notes?: string | null;
 };
 
 type Appointment = {
@@ -90,7 +92,9 @@ type WorkOrder = {
   photoBefore?: string | null;
   photoAfter?: string | null;
   completedAt?: string | null;
-  parts: { id: string; name: string; quantity: number; unitPrice: number }[];
+  parts: { id: string; name: string; quantity: number; unitPrice: number; partId?:string|null }[];
+  createdAt?: string;
+  invoice?: {id:string}|null;
 };
 
 type Invoice = {
@@ -297,6 +301,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [error, setError] = useState("");
+  const [editor,setEditor]=useState<{kind:CreateKind;id:string;title:string;subtitle?:string;fields:EditorField[]}|null>(null);
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
   const [orderStatuses, setOrderStatuses] = useState<Record<string, string>>(
     Object.fromEntries(appData.workOrders.map((order) => [order.id, order.status]))
@@ -362,6 +367,9 @@ export function WorkshopApp({ data }: { data: AppData }) {
     if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"Speichern fehlgeschlagen.");}
     await refreshData();
   };
+  const openCustomer = (c: Customer) => setEditor({kind:"customer",id:c.id,title:"Kunde bearbeiten",subtitle:c.name,fields:[{name:"name",label:"Name",value:c.name,required:true},{name:"phone",label:"Telefon",value:c.phone,type:"tel"},{name:"whatsapp",label:"WhatsApp",value:c.whatsapp,type:"tel"},{name:"email",label:"E-Mail",value:c.email,type:"email"},{name:"address",label:"Adresse",value:c.address},{name:"notes",label:"Notizen",value:c.notes,type:"textarea"},{name:"gdprConsent",label:"DSGVO-Einwilligung wurde erteilt",value:c.gdprConsent,type:"checkbox"}]});
+  const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:v.licensePlate,fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
+  const openOrder = (o:WorkOrder) => setEditor({kind:"order",id:o.id,title:"Auftrag bearbeiten",subtitle:o.number+" · "+o.vehicle.licensePlate,fields:[{name:"customerComplaint",label:"Kundenwunsch / Auftrag",value:o.customerComplaint,type:"textarea",required:true},{name:"diagnosis",label:"Diagnose",value:o.diagnosis,type:"textarea"},{name:"workPerformed",label:"Durchgeführte Arbeiten",value:o.workPerformed,type:"textarea"},{name:"laborHours",label:"Arbeitszeit (Stunden)",value:o.laborHours,type:"number",required:true},{name:"mechanicNotes",label:"Interne Notizen",value:o.mechanicNotes,type:"textarea"}]});
   const addRecord = async (kind: CreateKind, values: Record<string, string>) => {
     setError("");
     const response = await fetch("/api/records", {
@@ -632,13 +640,13 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 onCreate={() => setCreateKind("vehicle")}
               />
             )}
-            {active === "customers" && <Customers customers={filteredCustomers} onCreate={() => setCreateKind("customer")} onDelete={(id) => deleteRecord("customer", id)} />}
-            {active === "vehicles" && <Vehicles vehicles={filteredVehicles} onCreate={() => setCreateKind("vehicle")} onDelete={(id) => deleteRecord("vehicle", id)} />}
+            {active === "customers" && <Customers customers={filteredCustomers} data={appData} onEdit={openCustomer} onCreate={() => setCreateKind("customer")} onDelete={(id) => deleteRecord("customer", id)} />}
+            {active === "vehicles" && <Vehicles vehicles={filteredVehicles} data={appData} onEdit={openVehicle} onCreate={() => setCreateKind("vehicle")} onDelete={(id) => deleteRecord("vehicle", id)} />}
             {active === "calendar" && <Calendar appointments={appData.appointments} onCreate={() => setCreateKind("appointment")} onStatusChange={async(id,status)=>{try{await updateRecord("appointment",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
-            {active === "orders" && <WorkOrders orders={filteredOrders} orderStatuses={orderStatuses} onStatusChange={updateOrderStatus} onCreate={() => setCreateKind("order")} onDelete={(id) => deleteRecord("order", id)} />}
+            {active === "orders" && <WorkOrders orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} orderStatuses={orderStatuses} onStatusChange={updateOrderStatus} onCreate={() => setCreateKind("order")} onDelete={(id) => deleteRecord("order", id)} />}
             {active === "billing" && <Billing invoices={appData.invoices} onCreate={() => setCreateKind("invoice")} onDelete={(id) => deleteRecord("invoice", id)} onStatusChange={async(id,status)=>{try{await updateRecord("invoice",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
             {active === "inventory" && <Inventory parts={appData.parts} onCreate={() => setCreateKind("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
-            {active === "reminders" && <Reminders reminders={appData.reminders} onCreate={() => setCreateKind("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
+            {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => setCreateKind("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => setCreateKind("customer")} />}
             {active === "reports" && <Reports data={appData} report={report} onCreate={() => setCreateKind("invoice")} />}
             {active === "inspection" && <InspectionModule inspections={appData.inspections} packages={appData.packages} onCreate={() => setCreateKind("inspection")} />}
@@ -651,6 +659,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
           {quickModules.map(m => <button key={m.id} aria-current={active === m.id ? "page" : undefined} onClick={()=>navigateTo(m.id)}><m.icon className="h-5 w-5"/><span>{m.id === "dashboard" ? "Übersicht" : m.id === "calendar" ? "Termine" : m.label}</span></button>)}
           <button aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(true)}><Menu className="h-5 w-5"/><span>Mehr</span></button>
         </nav>
+        {editor&&<RecordEditor key={editor.id} title={editor.title} subtitle={editor.subtitle} fields={editor.fields} onClose={()=>setEditor(null)} onSave={values=>updateRecord(editor.kind,editor.id,values)}/>}
         {createKind && <CreateDialog data={appData} kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
       </div>
     </main>
@@ -1372,7 +1381,7 @@ function StatusPill({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Customers({ customers, onCreate, onDelete }: { customers: Customer[]; onCreate: () => void; onDelete: (id: string) => void }) {
+function Customers({ customers, data, onEdit, onCreate, onDelete }: { customers: Customer[]; data:AppData; onEdit:(c:Customer)=>void; onCreate: () => void; onDelete: (id: string) => void }) {
   if (customers.length === 0) {
     return (
       <EmptyState
@@ -1406,6 +1415,8 @@ function Customers({ customers, onCreate, onDelete }: { customers: Customer[]; o
           <p className="mt-4 rounded-md bg-slate-100 p-3 text-sm text-graphite dark:bg-white/10 dark:text-slate-200">
             {customer.notes || "Keine Notizen"}
           </p>
+          <details className="fek-profile-history"><summary>Fahrzeuge & Auftragshistorie</summary><div className="grid gap-2 text-sm">{customer.vehicles.map(v=><div key={v.id} className="rounded-md bg-slate-100 p-2 dark:bg-white/10"><strong>{v.licensePlate}</strong> · {v.brand} {v.model}</div>)}{data.workOrders.filter(o=>o.customer.id===customer.id).map(o=><div key={o.id} className="rounded-md border p-2 dark:border-white/10"><strong>{o.number}</strong> · {o.vehicle.licensePlate}<p className="text-xs text-steel">{o.customerComplaint} · {statusLabel[o.status]||o.status}</p></div>)}{!customer.vehicles.length&&<p className="text-steel">Keine Fahrzeuge erfasst.</p>}</div></details>
+          <div className="mt-3 flex flex-wrap gap-2"><button className="fek-action primary flex-1" onClick={()=>onEdit(customer)}>Bearbeiten</button>{customer.phone&&<a href={"tel:"+customer.phone.replace(/[^+\d]/g,"")} className="fek-action secondary"><Phone className="h-4 w-4"/> Anrufen</a>}{customer.whatsapp&&<a href={whatsappLink(customer.whatsapp,"Guten Tag, hier ist F.E.K Autopflege.")} target="_blank" rel="noopener noreferrer" className="fek-action secondary">WhatsApp</a>}</div>
           <button onClick={() => onDelete(customer.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
             Kunde löschen
           </button>
@@ -1415,7 +1426,7 @@ function Customers({ customers, onCreate, onDelete }: { customers: Customer[]; o
   );
 }
 
-function Vehicles({ vehicles, onCreate, onDelete }: { vehicles: Vehicle[]; onCreate: () => void; onDelete: (id: string) => void }) {
+function Vehicles({ vehicles, data, onEdit, onCreate, onDelete }: { vehicles: Vehicle[]; data:AppData; onEdit:(v:Vehicle)=>void; onCreate: () => void; onDelete: (id: string) => void }) {
   if (vehicles.length === 0) {
     return (
       <EmptyState
@@ -1451,6 +1462,8 @@ function Vehicles({ vehicles, onCreate, onDelete }: { vehicles: Vehicle[]; onCre
             <Info label="Letzter Ölservice" value={vehicle.lastOilService ? formatDate(vehicle.lastOilService) : "-"} />
             <Info label="Nächster Ölservice" value={vehicle.nextOilService ? formatDate(vehicle.nextOilService) : "-"} />
           </dl>
+          <details className="fek-profile-history"><summary>Servicehistorie</summary><div className="grid gap-2 text-sm">{data.workOrders.filter(o=>o.vehicle.id===vehicle.id).map(o=><div key={o.id} className="rounded-md border p-2 dark:border-white/10"><strong>{o.number} · {statusLabel[o.status]||o.status}</strong><p>{o.customerComplaint}</p>{o.workPerformed&&<p className="text-xs text-steel">{o.workPerformed}</p>}</div>)}{!data.workOrders.some(o=>o.vehicle.id===vehicle.id)&&<p className="text-steel">Noch keine Aufträge.</p>}</div></details>
+          <button onClick={()=>onEdit(vehicle)} className="fek-action primary mt-3 w-full">Fahrzeug bearbeiten</button>
           <button onClick={() => onDelete(vehicle.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
             Fahrzeug löschen
           </button>
@@ -1510,18 +1523,24 @@ function Calendar({ appointments, onCreate, onStatusChange }: { appointments: Ap
 }
 
 function WorkOrders({
-  orders,
+  orders, parts, onEdit, onMaterials,
   orderStatuses,
   onStatusChange,
   onCreate,
   onDelete
 }: {
   orders: WorkOrder[];
+  parts:Part[];
+  onEdit:(o:WorkOrder)=>void;
+  onMaterials:(id:string,values:Record<string,string>)=>Promise<void>;
   orderStatuses: Record<string, string>;
   onStatusChange: (orderId: string, status: string) => void;
   onCreate: () => void;
   onDelete: (id: string) => void;
 }) {
+  const [filter,setFilter]=useState("all");
+  const closed=["FERTIG","BEZAHLT","ABGEHOLT"];
+  const visible=orders.filter(o=>filter==="all"||(filter==="active"&&!closed.includes(orderStatuses[o.id]||o.status))||(filter==="done"&&closed.includes(orderStatuses[o.id]||o.status))||(filter==="waiting"&&(orderStatuses[o.id]||o.status)==="WARTET_AUF_TEILE"));
   const fastStatuses = ["GEPLANT", "ANGENOMMEN", "DIAGNOSE_LAEUFT", "WARTET_AUF_TEILE", "IN_ARBEIT", "FERTIG", "BEZAHLT", "ABGEHOLT"];
   if (orders.length === 0) {
     return (
@@ -1536,6 +1555,7 @@ function WorkOrders({
   }
   return (
     <div className="space-y-5">
+      <div className="fek-stock-tabs" role="group" aria-label="Aufträge filtern">{[["all","Alle"],["active","Offen"],["waiting","Wartet auf Teile"],["done","Fertig"]].map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>
       <Panel title="Statusstrecke" action="Digitaler Auftrag">
         <div className="grid gap-2 sm:grid-cols-4 xl:grid-cols-8">
           {workOrderFlow.map((step) => (
@@ -1545,8 +1565,9 @@ function WorkOrders({
           ))}
         </div>
       </Panel>
+      {!visible.length&&<p className="text-sm text-steel">Keine Aufträge in dieser Ansicht.</p>}
       <Grid>
-        {orders.map((order) => {
+        {visible.map((order) => {
           const status = orderStatuses[order.id] ?? order.status;
           return (
           <article key={order.id} className="animated-enter premium-card rounded-md p-4">
@@ -1590,6 +1611,8 @@ function WorkOrders({
                 <div className="font-black">{order.parts.length}</div>
               </div>
             </div>
+            <OrderMaterials items={order.parts} parts={parts} editable={!["FERTIG","BEZAHLT","ABGEHOLT"].includes(status)&&!order.invoice} onSave={values=>onMaterials(order.id,values)}/>
+            <button onClick={()=>onEdit(order)} className="fek-action primary mt-3 w-full">Auftrag bearbeiten</button>
             <button onClick={() => onDelete(order.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
               Auftrag löschen
             </button>
@@ -1662,7 +1685,9 @@ function Billing({ invoices, onCreate, onDelete, onStatusChange }: { invoices: I
   );
 }
 
-function Reminders({ reminders, onCreate, onDelete }: { reminders: Reminder[]; onCreate: () => void; onDelete: (id: string) => void }) {
+function Reminders({ reminders, onCreate, onDelete, onToggle }: { reminders: Reminder[]; onToggle:(id:string,done:boolean)=>Promise<void>; onCreate: () => void; onDelete: (id: string) => void }) {
+  const [filter,setFilter]=useState("open");
+  const visible=reminders.filter(r=>filter==="all"||(filter==="open"&&!r.done)||(filter==="done"&&r.done));
   if (reminders.length === 0) {
     return (
       <EmptyState
@@ -1674,10 +1699,10 @@ function Reminders({ reminders, onCreate, onDelete }: { reminders: Reminder[]; o
       />
     );
   }
-  return <ReminderGrid reminders={reminders} onCreate={onCreate} onDelete={onDelete} />;
+  return <div className="space-y-4"><div className="fek-stock-tabs" role="group" aria-label="Erinnerungen filtern">{[["open","Offen"],["done","Erledigt"],["all","Alle"]].map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>{visible.length?<ReminderGrid reminders={visible} onCreate={onCreate} onDelete={onDelete} onToggle={onToggle}/>:<p className="text-sm text-steel">Keine Erinnerungen in dieser Ansicht.</p>}</div>;
 }
 
-function ReminderGrid({ reminders, onCreate, onDelete }: { reminders: Reminder[]; onCreate?: () => void; onDelete?: (id: string) => void }) {
+function ReminderGrid({ reminders, onCreate, onDelete, onToggle }: { reminders: Reminder[]; onToggle?:(id:string,done:boolean)=>Promise<void>; onCreate?: () => void; onDelete?: (id: string) => void }) {
   if (reminders.length === 0) {
     return (
       <EmptyState
@@ -1706,6 +1731,8 @@ function ReminderGrid({ reminders, onCreate, onDelete }: { reminders: Reminder[]
               {reminder.vehicle.licensePlate} · {reminder.vehicle.customer.name}
             </p>
           )}
+          <p className="mt-3 text-sm font-bold">{reminder.done?"✓ Erledigt":new Date(reminder.dueAt)<new Date(new Date().setHours(0,0,0,0))?"Überfällig":"Offen"}</p>
+          {onToggle&&<button onClick={()=>onToggle(reminder.id,!reminder.done)} className="fek-action primary mt-3 w-full">{reminder.done?"Wieder öffnen":"Als erledigt markieren"}</button>}
           {onDelete && (
             <button onClick={() => onDelete(reminder.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
               Erinnerung löschen
@@ -1769,49 +1796,35 @@ function Communication({ customers, onCreate }: { customers: Customer[]; onCreat
 }
 
 function Reports({ data, report, onCreate }: { data: AppData; report: { openInvoices: Invoice[]; partsProfit: number; bestCustomers: { name: string; revenue: number }[] }; onCreate: () => void }) {
-  if (data.invoices.length === 0 && data.workOrders.length === 0) {
-    return (
-      <EmptyState
-        icon={BadgeEuro}
-        title="Noch keine Reports verfügbar"
-        description="Reports entstehen automatisch, sobald echte Rechnungen, Aufträge und Teilebewegungen erfasst werden."
-        action="Ersten Beleg erfassen"
-        onAction={onCreate}
-      />
-    );
-  }
-  return (
-    <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <MiniStat label="Monatsumsatz" value={currency.format(data.metrics.monthlyRevenue)} />
-        <MiniStat label="Offene Rechnungen" value={String(report.openInvoices.length)} />
-        <MiniStat label="Potenzielle Lager-Marge" value={currency.format(report.partsProfit)} />
-        <MiniStat label="Fertige Jobs" value={String(data.workOrders.filter((order) => order.status === "FERTIG").length)} />
-        <MiniStat label="Inspektionen" value={String(data.inspections.length)} />
-      </div>
-      <div className="grid gap-5 xl:grid-cols-3">
-        <Panel title="Beste Kunden" action="Umsatz">
-          <div className="space-y-2">
-            {report.bestCustomers.map((customer) => (
-              <Info key={customer.name} label={customer.name} value={currency.format(customer.revenue)} strong />
-            ))}
-          </div>
-        </Panel>
-        <Panel title="Häufige Reparaturen" action="Echte Daten">
-          <div className="space-y-2">
-            <Info label="Auswertung" value={data.workOrders.length > 0 ? `${data.workOrders.length} Auftrag(e)` : "Noch keine Daten"} />
-          </div>
-        </Panel>
-        <Panel title="Zahlungsstatus" action="Rechnungen">
-          <div className="space-y-2">
-            {["UNBEZAHLT", "TEILZAHLUNG", "BEZAHLT"].map((status) => (
-              <Info key={status} label={statusLabel[status]} value={`${data.invoices.filter((invoice) => invoice.status === status).length} Belege`} />
-            ))}
-          </div>
-        </Panel>
-      </div>
+  const [period,setPeriod]=useState(6);
+  const now=new Date();
+  const receipts=data.invoices.filter(i=>i.type==="Rechnung"&&i.status==="BEZAHLT");
+  const months=Array.from({length:period},(_,i)=>{const date=new Date(now.getFullYear(),now.getMonth()-period+1+i,1);const next=new Date(date.getFullYear(),date.getMonth()+1,1);const items=receipts.filter(r=>new Date(r.issuedAt)>=date&&new Date(r.issuedAt)<next);return {label:new Intl.DateTimeFormat("de-DE",{month:"short",year:"2-digit"}).format(date),total:items.reduce((sum,r)=>sum+r.total,0),count:items.length}});
+  const maximum=Math.max(1,...months.map(m=>m.total));
+  const openValue=report.openInvoices.reduce((n,i)=>n+i.total,0);
+  const orderCount=(status:string)=>data.workOrders.filter(o=>o.status===status).length;
+  const stockValue=data.parts.reduce((n,p)=>n+p.quantity*p.purchasePrice,0);
+  const materials=data.workOrders.flatMap(o=>o.parts);
+  const used=Object.entries(materials.reduce<Record<string,number>>((acc,p)=>{acc[p.name]=(acc[p.name]||0)+p.quantity;return acc},{})).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  return <div className="space-y-4">
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <MiniStat label="Bezahlte Rechnungen (Monat)" value={currency.format(data.metrics.monthlyRevenue)}/>
+      <MiniStat label="Offene Rechnungen (Brutto)" value={currency.format(openValue)}/>
+      <MiniStat label="Lagerwert (EK)" value={currency.format(stockValue)}/>
+      <MiniStat label="Offene Aufträge" value={String(data.metrics.openWorkOrders)}/>
     </div>
-  );
+    <p className="text-xs text-steel">Rechnungsbeträge nach Belegdatum, nicht Zahlungseingangsdatum. Teilzahlungen sind nicht betragsmäßig erfasst und werden nicht abgezogen.</p>
+    <section className="fek-stock-panel">
+      <div className="fek-stock-toolbar"><div><h2 className="text-xl font-black tracking-tight">Bezahlte Rechnungen</h2><p className="text-sm text-steel">{currency.format(months.reduce((n,m)=>n+m.total,0))} · {months.reduce((n,m)=>n+m.count,0)} Belege</p></div><select className="fek-edit-input !w-auto" aria-label="Zeitraum" value={period} onChange={e=>setPeriod(Number(e.target.value))}><option value={3}>3 Monate</option><option value={6}>6 Monate</option><option value={12}>12 Monate</option></select></div>
+      <div className="fek-report-chart" role="list" aria-label="Bezahlte Rechnungen nach Monat">{months.map(m=><div role="listitem" key={m.label} className="fek-report-row"><span>{m.label}</span><div className="fek-report-track"><div style={{width:(m.total/maximum*100)+"%"}}/></div><strong>{currency.format(m.total)}</strong></div>)}</div>
+    </section>
+    <div className="grid gap-4 xl:grid-cols-2">
+      <Panel title="Aufträge nach Status"><div className="grid gap-3">{["GEPLANT","ANGENOMMEN","DIAGNOSE_LAEUFT","WARTET_AUF_TEILE","IN_ARBEIT","FERTIG","BEZAHLT","ABGEHOLT"].map(st=><Info key={st} label={statusLabel[st]||st} value={String(orderCount(st))} strong/>)}</div></Panel>
+      <Panel title="Materialverbrauch"><div className="grid gap-3">{used.length?used.map(([name,count])=><Info key={name} label={name} value={count+" Stk."} strong/>):<p className="text-sm text-steel">Noch keine Materialbuchungen.</p>}<Info label="Potenzielle Lager-Marge (nicht realisiert)" value={currency.format(report.partsProfit)}/></div></Panel>
+      <Panel title="Kunden nach bezahlten Rechnungen"><div className="grid gap-3">{report.bestCustomers.filter(c=>c.revenue>0).slice(0,5).map((c,i)=><Info key={c.name+i} label={c.name} value={currency.format(c.revenue)} strong/>)}{!receipts.length&&<p className="text-sm text-steel">Noch keine bezahlten Rechnungen.</p>}</div></Panel>
+      <Panel title="Rechnungsstatus"><div className="grid gap-3">{[["Offen",data.invoices.filter(i=>i.type==="Rechnung"&&["OFFEN","UNBEZAHLT"].includes(i.status)).length],["Teilzahlung",data.invoices.filter(i=>i.type==="Rechnung"&&["TEILZAHLUNG","TEILWEISE_BEZAHLT"].includes(i.status)).length],["Bezahlt",receipts.length],["Angebote",data.invoices.filter(i=>i.type==="Angebot").length]].map(([label,count])=><Info key={label} label={String(label)} value={String(count)} strong/>)}<button className="fek-action primary mt-1" onClick={onCreate}>Beleg anlegen</button></div></Panel>
+    </div>
+  </div>;
 }
 
 function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave: (values: Record<string, string>) => void }) {

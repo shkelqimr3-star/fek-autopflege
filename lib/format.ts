@@ -22,5 +22,6 @@ export function formatTime(value: Date | string) {
 
 export function whatsappLink(phone: string, message: string) {
   const normalized = phone.replace(/[^+\d]/g, "");
-  return `https://wa.me/${normalized.replace(/^\+/, "")}?text=${encodeURIComponent(message)}`;
+  const international=normalized.startsWith("+")?normalized.slice(1):normalized.startsWith("00")?normalized.slice(2):normalized.startsWith("0")?"49"+normalized.slice(1):normalized;
+  return `https://wa.me/${international}?text=${encodeURIComponent(message)}`;
 }

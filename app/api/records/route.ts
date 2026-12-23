@@ -38,6 +38,7 @@ function numeric(v:unknown,label:string,integer=false){const n=Number(v);if(v===
 function dbError(error:unknown){
   if(error instanceof RecordError)return NextResponse.json({error:error.message},{status:400});
   const code=(error as {code?:string})?.code;
+  if(code==="P2034")return NextResponse.json({error:"Gleichzeitige Änderung. Bitte erneut versuchen."},{status:409});
   if(code==="P2002")return NextResponse.json({error:"Diese Nummer ist bereits vergeben."},{status:409});
   if(code==="P2025")return NextResponse.json({error:"Datensatz nicht gefunden."},{status:404});
   if(code==="P2003")return NextResponse.json({error:"Datensatz ist mit anderen Daten verknüpft."},{status:409});
@@ -239,7 +240,20 @@ export async function PUT(request: Request) {
   if (permission.error) return permission.error;
   const db = getDb();
   try {
-    if (kind === "customer") await db.customer.update({ where: { id }, data: values });
+    if (kind === "customer") {
+      const data:Record<string,unknown>={};
+      for(const field of ["name","phone","whatsapp","email","address","notes"])if(values[field]!==undefined)data[field]=field==="name"?textValue(values[field],"Name"):String(values[field]).trim();
+      if(values.gdprConsent!==undefined)data.gdprConsent=values.gdprConsent==="true";
+      await db.customer.update({where:{id},data});
+    }
+    if (kind === "vehicle") {
+      const data:Record<string,unknown>={};
+      for(const field of ["brand","model","licensePlate","vin","engine","fuelType","notes"])if(values[field]!==undefined)data[field]=["brand","model","licensePlate"].includes(field)?textValue(values[field],field):String(values[field]).trim();
+      for(const field of ["mileage","year"])if(values[field]!==undefined)data[field]=numeric(values[field],field,true);
+      if(typeof data.year==="number"&&(data.year<1886||data.year>new Date().getFullYear()+1))invalid("Baujahr ist ungültig.");
+      for(const field of ["tuvDate","lastOilService","nextOilService"])if(values[field]!==undefined){if(!values[field]&&field!=="tuvDate"){data[field]=null;continue;}const date=new Date(values[field]);if(!Number.isFinite(date.getTime()))invalid("Ungültiges Datum.");data[field]=date;}
+      await db.vehicle.update({where:{id},data});
+    }
     if (kind === "part") {
       if(values.delta!==undefined){
         const delta=Number(values.delta);
@@ -253,9 +267,40 @@ export async function PUT(request: Request) {
       }
     }
     if (kind === "order") {
-      const status=values.status;
-      if(!["GEPLANT","ANGENOMMEN","DIAGNOSE_LAEUFT","WARTET_AUF_TEILE","IN_ARBEIT","FERTIG","BEZAHLT","ABGEHOLT"].includes(status))invalid("Ungültiger Auftragsstatus.");
-      await db.workOrder.update({where:{id},data:{status,completedAt:["FERTIG","BEZAHLT","ABGEHOLT"].includes(status)?(await db.workOrder.findUnique({where:{id},select:{completedAt:true}}))?.completedAt||new Date():null}});
+      if(values.materialPartId||values.returnMaterial){
+        await db.$transaction(async(tx:any)=>{
+          const order=await tx.workOrder.findUnique({where:{id},select:{status:true,invoice:{select:{id:true}}}});
+          if(!order||order.invoice||["FERTIG","BEZAHLT","ABGEHOLT"].includes(order.status))invalid("Dieser Auftrag ist abgeschlossen oder bereits abgerechnet.");
+          if(values.returnMaterial){
+            if(!values.returnMaterial.startsWith("material-"))invalid("Diese Buchung kann nicht automatisch zurückgegeben werden.");
+            const item=await tx.workOrderPart.findFirst({where:{id:values.returnMaterial,workOrderId:id}});
+            if(!item?.partId)invalid("Materialbuchung nicht gefunden.");
+            await tx.workOrderPart.delete({where:{id:item.id}});
+            await tx.part.update({where:{id:item.partId},data:{quantity:{increment:item.quantity}}});
+          }else{
+            const qty=numeric(values.materialQuantity,"Menge",true);
+            if(qty<1||qty>1000000||!/^material-[a-f0-9-]{36}$/i.test(values.materialId||""))invalid("Ungültige Materialbuchung.");
+            const existing=await tx.workOrderPart.findUnique({where:{id:values.materialId}});
+            if(existing){if(existing.workOrderId===id&&existing.partId===values.materialPartId&&existing.quantity===qty)return;invalid("Buchungsnummer bereits verwendet.");}
+            const part=await tx.part.findUnique({where:{id:values.materialPartId}});
+            if(!part)invalid("Artikel nicht gefunden.");
+            const result=await tx.part.updateMany({where:{id:part.id,quantity:{gte:qty}},data:{quantity:{decrement:qty}}});
+            if(result.count!==1)invalid("Nicht genügend Bestand vorhanden.");
+            await tx.workOrderPart.create({data:{id:values.materialId,workOrderId:id,partId:part.id,name:part.name,quantity:qty,unitPrice:part.sellingPrice}});
+          }
+        },{isolationLevel:"Serializable"});
+      }else{
+        const data:Record<string,unknown>={};
+        for(const field of ["customerComplaint","diagnosis","workPerformed","mechanicNotes"])if(values[field]!==undefined)data[field]=field==="customerComplaint"?textValue(values[field],"Auftrag"):String(values[field]).trim();
+        if(values.laborHours!==undefined)data.laborHours=numeric(values.laborHours,"Arbeitszeit");
+        if(values.status!==undefined){
+          const status=values.status;
+          if(!["GEPLANT","ANGENOMMEN","DIAGNOSE_LAEUFT","WARTET_AUF_TEILE","IN_ARBEIT","FERTIG","BEZAHLT","ABGEHOLT"].includes(status))invalid("Ungültiger Auftragsstatus.");
+          data.status=status;data.completedAt=["FERTIG","BEZAHLT","ABGEHOLT"].includes(status)?(await db.workOrder.findUnique({where:{id},select:{completedAt:true}}))?.completedAt||new Date():null;
+        }
+        if(!Object.keys(data).length)invalid("Keine Änderungen.");
+        await db.workOrder.update({where:{id},data});
+      }
     }
     if (kind === "appointment") {
       if(!["ANGEFRAGT","BESTAETIGT","STORNIERT","ABGESCHLOSSEN"].includes(values.status))invalid("Ungültiger Terminstatus.");
@@ -267,7 +312,10 @@ export async function PUT(request: Request) {
       if(invoice?.type!=="Rechnung")invalid("Nur Rechnungen haben einen Zahlungsstatus.");
       await db.invoice.update({where:{id},data:{status:values.status}});
     }
-    if (kind === "reminder") await db.reminder.update({ where: { id }, data: values });
+    if (kind === "reminder") {
+      if(!["true","false"].includes(values.done))invalid("Ungültiger Erinnerungsstatus.");
+      await db.reminder.update({where:{id},data:{done:values.done==="true"}});
+    }
     return NextResponse.json({ ok: true });
   } catch(error) {
     return dbError(error);
@@ -284,10 +332,19 @@ export async function DELETE(request: Request) {
   if (permission.error) return permission.error;
   const db = getDb();
   try {
-    if (kind === "customer") await db.customer.delete({ where: { id } });
-    if (kind === "vehicle") await db.vehicle.delete({ where: { id } });
+    if (kind === "customer") {
+      if(await db.workOrder.count({where:{customerId:id}})||await db.invoice.count({where:{customerId:id}}))invalid("Kunde besitzt Aufträge oder Belege und kann nicht gelöscht werden.");
+      await db.customer.delete({where:{id}});
+    }
+    if (kind === "vehicle") {
+      if(await db.workOrder.count({where:{vehicleId:id}}))invalid("Fahrzeug besitzt Aufträge und kann nicht gelöscht werden.");
+      await db.vehicle.delete({where:{id}});
+    }
     if (kind === "appointment") await db.appointment.delete({ where: { id } });
-    if (kind === "order") await db.workOrder.delete({ where: { id } });
+    if (kind === "order") {
+      if(await db.workOrderPart.count({where:{workOrderId:id}})||await db.invoice.count({where:{workOrderId:id}}))invalid("Auftrag enthält Materialbuchungen oder Belege und kann nicht gelöscht werden.");
+      await db.workOrder.delete({where:{id}});
+    }
     if (kind === "invoice") await db.invoice.delete({ where: { id } });
     if (kind === "part") {
       if(permission.user?.role!=="ADMIN")return NextResponse.json({error:"Nur Admins dürfen Artikel löschen."},{status:403});
