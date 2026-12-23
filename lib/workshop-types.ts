@@ -73,6 +73,7 @@ export type Invoice = {
   total: number;
   status: string;
   issuedAt: string;
+  workOrder?: { id: string; vehicleId: string } | null;
   items: { id: string; description: string; quantity: number; unitPrice: number }[];
 };
 
@@ -88,6 +89,7 @@ export type Reminder = {
 export type Inspection = {
   id: string;
   reportNumber: string;
+  createdAt?: string;
   package: { id: string; name: string; description: string; basePrice: number; checklist: string };
   vehicle: Vehicle & { customer: Customer };
   notes?: string | null;

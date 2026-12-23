@@ -428,3 +428,29 @@ html{scroll-behavior:smooth}
 .fek-form-label input[type=checkbox]{width:21px;height:21px;min-height:0;flex:none;accent-color:#101820}
 .fek-profile-history{border-top:1px solid #dce1e8;margin-top:12px;padding-top:12px}.dark .fek-profile-history{border-color:#303948}.fek-profile-history summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:750}.fek-profile-history summary::before{content:"＋";margin-right:8px}.fek-profile-history[open] summary::before{content:"−"}
 .fek-report-chart{display:grid;gap:14px}.fek-report-row{display:grid;align-items:center;grid-template-columns:68px minmax(0,1fr) minmax(86px,auto);gap:10px;font-size:13px;font-variant-numeric:tabular-nums}.fek-report-row>strong{text-align:right}.fek-report-track{height:20px;background:#eef2f6;border-radius:4px;overflow:hidden}.dark .fek-report-track{background:#263343}.fek-report-track>div{height:100%;background:#405b72;border-radius:4px;animation:fillIn .45s ease both;transform-origin:left}.dark .fek-report-track>div{background:#91a9bd}@media(max-width:375px){.fek-report-row{grid-template-columns:53px minmax(0,1fr) minmax(76px,auto);font-size:11px;gap:5px}}
+
+/* Vehicle dossier and purchasing planner */
+.fek-due-card{display:flex;flex-direction:column;gap:6px;border:1px solid #dce1e8;border-radius:12px;padding:15px;background:#fff;min-width:0}
+.dark .fek-due-card{background:#121923;border-color:#303948}
+.fek-vehicle-event{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:start;gap:12px;border-bottom:1px solid #e2e8f0;padding:16px 0}
+.dark .fek-vehicle-event{border-color:#303948}.fek-vehicle-event:last-of-type{border-bottom:0}
+.fek-purchase-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.6fr) minmax(0,.6fr) minmax(0,.8fr);align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e2e8f0}
+.dark .fek-purchase-row{border-color:#303948}.fek-purchase-row:last-child{border-bottom:0}
+@media(max-width:640px){.fek-vehicle-event{grid-template-columns:38px minmax(0,1fr)}.fek-vehicle-event .fek-stock-icon{width:38px;height:38px}.fek-vehicle-event>a{grid-column:2;width:fit-content}.fek-purchase-row{grid-template-columns:1fr 1fr}.fek-purchase-row>div:first-child{grid-column:1/-1}}
+
+/* Responsive customer, appointment and work-order workflows. */
+.fek-workflow-row {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;padding:1rem 0;border-bottom:1px solid rgb(148 163 184 / .22);min-width:0}
+.fek-workflow-row:last-child {border-bottom:0}
+.fek-week-grid {display:grid;grid-template-columns:repeat(7,minmax(68px,1fr));gap:.5rem;overflow-x:auto;padding-bottom:.5rem}
+.fek-week-day {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;min-height:96px;border:1px solid rgb(148 163 184 / .35);border-radius:.6rem;padding:.5rem;font-size:.8rem}
+.fek-week-day strong {font-size:1.35rem}
+.fek-week-day[aria-pressed=true] {border-color:#d52b33;box-shadow:inset 0 0 0 1px #d52b33;background:rgb(213 43 51 / .09)}
+.fek-week-day:focus-visible {outline:2px solid #d52b33;outline-offset:2px}
+@media (max-width:640px){.fek-workflow-row{align-items:stretch;flex-direction:column}.fek-workflow-row>.fek-action{width:100%}.fek-week-grid{grid-template-columns:repeat(7,minmax(58px,1fr))}}
+
+.fek-invoice-line{border:1px solid rgb(148 163 184 / .35);border-radius:10px;padding:12px;display:grid;gap:12px;min-width:0}
+.fek-finance-month{display:grid;grid-template-columns:58px minmax(0,1fr) minmax(90px,auto);align-items:center;gap:10px;font-size:13px}
+.fek-finance-bars{display:grid;gap:4px;min-width:0}
+.fek-finance-bars>div{height:9px;border-radius:4px;background:#d52b33}
+.fek-finance-bars>div+div{background:#10a36e}
+@media(max-width:420px){.fek-finance-month{grid-template-columns:43px minmax(0,1fr) minmax(80px,auto);gap:6px;font-size:11px}}
