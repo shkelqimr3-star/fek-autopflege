@@ -174,7 +174,9 @@ export async function POST(request: Request) {
       const {laborCost,partsCost,discount,vatRate,total}=totals;
       await db.$transaction(async(tx:any)=>{
         const settings=await tx.companySettings.findFirst();
+        if(type==="Rechnung"&&(!settings?.taxNumber?.trim()||!settings?.address?.trim()||!settings?.companyName?.trim()))invalid("Bitte zuerst Steuernummer/USt-IdNr., Firmenname und Anschrift in den Einstellungen eintragen.");
         if(!settings)invalid("Bitte zuerst Firmeneinstellungen vervollständigen.");
+        if(type==="Rechnung"&&!serviceDate)invalid("Leistungsdatum fehlt.");
         const currentCustomer=await tx.customer.findUnique({where:{id:customer.id}});
         if(!currentCustomer)invalid("Kunde nicht gefunden.");
         const snapshot={document:{version:2,serviceDate:serviceDate??null,validUntil:validUntil??null,lines:totals.lines,net:totals.net,tax:totals.tax},customer:{name:currentCustomer.name,address:currentCustomer.address,email:currentCustomer.email},company:{companyName:settings.companyName,address:settings.address,phone:settings.phone,email:settings.email,taxNumber:settings.taxNumber}};
