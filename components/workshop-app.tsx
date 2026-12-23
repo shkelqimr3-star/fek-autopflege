@@ -34,6 +34,7 @@ import {
 import clsx from "clsx";
 import { RecordEditor, OrderMaterials, type EditorField } from "@/components/record-editor";
 import { Inventory, type Part } from "@/components/inventory";
+import { VehicleFiles } from "@/components/vehicle-files";
 import { currency, formatDate, formatTime, number, whatsappLink } from "@/lib/format";
 
 import type { Customer, Vehicle, Appointment, WorkOrder, Invoice, Reminder, Inspection, InspectionPackage, StaffUser, BookingRequest, CompanySettings, UserRole, CreateKind, AppData } from "@/lib/workshop-types";
@@ -491,11 +492,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
               />
             )}
             {active === "customers" && <Customers customers={filteredCustomers} data={appData} onEdit={openCustomer} onCreate={() => setCreateKind("customer")} onDelete={(id) => deleteRecord("customer", id)} />}
-            {active === "vehicles" && <Vehicles vehicles={filteredVehicles} data={appData} onEdit={openVehicle} onCreate={() => setCreateKind("vehicle")} onDelete={(id) => deleteRecord("vehicle", id)} />}
+            {active === "vehicles" && <VehicleFiles vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={() => setCreateKind("vehicle")} onDelete={(id) => deleteRecord("vehicle", id)} />}
             {active === "calendar" && <Calendar appointments={appData.appointments} onCreate={() => setCreateKind("appointment")} onStatusChange={async(id,status)=>{try{await updateRecord("appointment",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
             {active === "orders" && <WorkOrders orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} orderStatuses={orderStatuses} onStatusChange={updateOrderStatus} onCreate={() => setCreateKind("order")} onDelete={(id) => deleteRecord("order", id)} />}
             {active === "billing" && <Billing invoices={appData.invoices} onCreate={() => setCreateKind("invoice")} onDelete={(id) => deleteRecord("invoice", id)} onStatusChange={async(id,status)=>{try{await updateRecord("invoice",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
-            {active === "inventory" && <Inventory parts={appData.parts} onCreate={() => setCreateKind("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
+            {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={() => setCreateKind("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
             {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => setCreateKind("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => setCreateKind("customer")} />}
             {active === "reports" && <Reports data={appData} report={report} onCreate={() => setCreateKind("invoice")} />}
@@ -1271,53 +1272,6 @@ function Customers({ customers, data, onEdit, onCreate, onDelete }: { customers:
           <div className="mt-3 flex flex-wrap gap-2"><button className="fek-action primary flex-1" onClick={()=>onEdit(customer)}>Bearbeiten</button>{customer.phone&&<a href={"tel:"+customer.phone.replace(/[^+\d]/g,"")} className="fek-action secondary"><Phone className="h-4 w-4"/> Anrufen</a>}{customer.whatsapp&&<a href={whatsappLink(customer.whatsapp,"Guten Tag, hier ist F.E.K Autopflege.")} target="_blank" rel="noopener noreferrer" className="fek-action secondary">WhatsApp</a>}</div>
           <button onClick={() => onDelete(customer.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
             Kunde löschen
-          </button>
-        </article>
-      ))}
-    </Grid>
-  );
-}
-
-function Vehicles({ vehicles, data, onEdit, onCreate, onDelete }: { vehicles: Vehicle[]; data:AppData; onEdit:(v:Vehicle)=>void; onCreate: () => void; onDelete: (id: string) => void }) {
-  if (vehicles.length === 0) {
-    return (
-      <EmptyState
-        icon={Car}
-        title="Noch keine Fahrzeuge erfasst"
-        description="Legen Sie das erste echte Kundenfahrzeug mit Kennzeichen, VIN, Kilometerstand und Serviceinformationen an."
-        action="Neues Fahrzeug hinzufügen"
-        onAction={onCreate}
-      />
-    );
-  }
-  return (
-    <Grid>
-      {vehicles.map((vehicle) => (
-        <article key={vehicle.id} className="animated-enter premium-card rounded-md p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-black">
-                {vehicle.brand} {vehicle.model}
-              </h2>
-              <p className="mt-1 text-sm font-bold text-signal">{vehicle.licensePlate}</p>
-            </div>
-            <Car className="h-5 w-5 text-steel" />
-          </div>
-          <dl className="mt-4 grid gap-2 text-sm">
-            <Info label="Kunde" value={vehicle.customer?.name || "-"} />
-            <Info label="VIN" value={vehicle.vin || "-"} />
-            <Info label="Kilometer" value={`${number.format(vehicle.mileage)} km`} />
-            <Info label="Motor" value={vehicle.engine || "-"} />
-            <Info label="Baujahr" value={String(vehicle.year)} />
-            <Info label="Kraftstoff" value={vehicle.fuelType} />
-            <Info label="TÜV" value={formatDate(vehicle.tuvDate)} />
-            <Info label="Letzter Ölservice" value={vehicle.lastOilService ? formatDate(vehicle.lastOilService) : "-"} />
-            <Info label="Nächster Ölservice" value={vehicle.nextOilService ? formatDate(vehicle.nextOilService) : "-"} />
-          </dl>
-          <details className="fek-profile-history"><summary>Servicehistorie</summary><div className="grid gap-2 text-sm">{data.workOrders.filter(o=>o.vehicle.id===vehicle.id).map(o=><div key={o.id} className="rounded-md border p-2 dark:border-white/10"><strong>{o.number} · {statusLabel[o.status]||o.status}</strong><p>{o.customerComplaint}</p>{o.workPerformed&&<p className="text-xs text-steel">{o.workPerformed}</p>}</div>)}{!data.workOrders.some(o=>o.vehicle.id===vehicle.id)&&<p className="text-steel">Noch keine Aufträge.</p>}</div></details>
-          <button onClick={()=>onEdit(vehicle)} className="fek-action primary mt-3 w-full">Fahrzeug bearbeiten</button>
-          <button onClick={() => onDelete(vehicle.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
-            Fahrzeug löschen
           </button>
         </article>
       ))}
