@@ -19,7 +19,7 @@ test("0 percent VAT uses the same net and gross without adding tax",()=>{
 test("document dates reject overflow dates and accept optional or leap dates",()=>{
  assert.equal(parseDocumentDate("","Datum"),undefined);assert.equal(parseDocumentDate("2028-02-29","Datum"),"2028-02-29");assert.throws(()=>parseDocumentDate("2027-02-29","Datum"));assert.throws(()=>parseDocumentDate("23.12.2026","Datum"));
 });
-const invoice=(id:string,type:string,status:string,issuedAt="2026-12-23T09:00:00Z")=>({id,number:id,type,status,issuedAt,customer:{id:"a",name:"=HYPERLINK()"},laborCost:100,partsCost:0,discount:0,vatRate:19,total:119,items:[]} as Invoice);
+const invoice=(id:string,type:string,status:string,issuedAt="2026-12-23T09:00:00Z")=>({id,number:id,type,status,issuedAt,customer:{id:"a",name:"=HYPERLINK()",phone:"",whatsapp:"",gdprConsent:false,vehicles:[]},laborCost:100,partsCost:0,discount:0,vatRate:19,total:119,items:[]} as Invoice);
 test("reports separate quotes and invoice totals, and do not assume partial payment amounts",()=>{
  const r=summarizeDocuments([invoice("a","Rechnung","BEZAHLT"),invoice("b","Rechnung","TEILZAHLUNG"),invoice("c","Angebot","BEZAHLT")]);
  assert.equal(r.gross,238);assert.equal(r.net,200);assert.equal(r.tax,38);assert.equal(r.paid,119);assert.equal(r.open,119);assert.equal(r.quoteValue,119);assert.equal(r.partialCount,1);

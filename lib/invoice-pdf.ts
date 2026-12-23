@@ -4,6 +4,7 @@ import {invoiceAmounts} from "./billing";
 type PdfInvoice={
  number:string;type:string;issuedAt:Date|string;laborCost:number;partsCost:number;discount:number;vatRate:number;total:number;
  items:{description:string;quantity:number;unitPrice:number}[];
+ workOrder?:{id?:string;vehicle?:{licensePlate:string;brand:string;model:string}|null}|null;
 };
 type Recipient={name:string;address?:string|null;email?:string|null};
 type Company={companyName?:string|null;address?:string|null;phone?:string|null;email?:string|null;taxNumber?:string|null};
@@ -43,6 +44,9 @@ export function renderInvoicePdf(invoice:PdfInvoice,recipient:Recipient,company:
   check(80);y=para("Belegdatum: "+date(invoice.issuedAt),45,y,W)+5;
   if(details?.serviceDate)y=para("Leistungsdatum: "+date(details.serviceDate+"T12:00:00Z"),45,y,W)+5;
   if(details?.validUntil)y=para((invoice.type==="Rechnung"?"Zahlungsziel: ":"Gültig bis: ")+date(details.validUntil+"T12:00:00Z"),45,y,W)+5;
+  if(invoice.workOrder?.vehicle&&details?.version!==2){
+   const v=invoice.workOrder.vehicle;y=para("Fahrzeug: "+v.licensePlate+" · "+v.brand+" "+v.model,45,y,W)+5;
+  }
   y+=15;
   const modern=details?.version===2&&Array.isArray(details.lines);
   const rows=modern?details!.lines!:invoice.items.map(p=>({...p,amount:Math.round(p.quantity*p.unitPrice*100)/100}));
