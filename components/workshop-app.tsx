@@ -32,7 +32,11 @@ import {
   X
 } from "lucide-react";
 import clsx from "clsx";
-import { RecordEditor, OrderMaterials, type EditorField } from "@/components/record-editor";
+import { CustomerFiles } from "@/components/customer-files";
+import { WorkshopCalendar } from "@/components/workshop-calendar";
+import { WorkshopOrders } from "@/components/workshop-orders";
+import { localDateTime } from "@/lib/workshop-workflow";
+import { RecordEditor, type EditorField } from "@/components/record-editor";
 import { Inventory, type Part } from "@/components/inventory";
 import { VehicleFiles } from "@/components/vehicle-files";
 import { currency, formatDate, formatTime, number, whatsappLink } from "@/lib/format";
@@ -114,17 +118,6 @@ const badgeTone: Record<string, string> = {
   TEILWEISE_BEZAHLT: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
 };
 
-const workOrderFlow = [
-  "geplant",
-  "angenommen",
-  "Diagnose läuft",
-  "wartet auf Teile",
-  "in Arbeit",
-  "fertig",
-  "bezahlt",
-  "abgeholt"
-];
-
 export function WorkshopApp({ data }: { data: AppData }) {
   const [appData, setAppData] = useState<AppData>(data);
   const [dataReady,setDataReady]=useState(false);
@@ -138,7 +131,10 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [authChecked, setAuthChecked] = useState(false);
   const [error, setError] = useState("");
   const [editor,setEditor]=useState<{kind:CreateKind;id:string;title:string;subtitle?:string;fields:EditorField[]}|null>(null);
+  const [vehicleFileId,setVehicleFileId]=useState<string|null>(null);
+  const [createDefaults,setCreateDefaults]=useState<CreateContext>({});
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
+  const openCreate=(kind:CreateKind,defaults:CreateContext={})=>{setCreateDefaults(defaults);setCreateKind(kind);};
   const [orderStatuses, setOrderStatuses] = useState<Record<string, string>>(
     Object.fromEntries(appData.workOrders.map((order) => [order.id, order.status]))
   );
@@ -148,7 +144,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const quickModules = ["dashboard", role === "Mechanic" ? "orders" : "calendar", "checkin", role === "Mechanic" || role === "Admin" ? "inventory" : "vehicles"].map(id => visibleModules.find(m => m.id === id)).filter((m): m is (typeof modules)[number] => !!m);
   const navigateTo = (module: (typeof modules)[number]["id"]) => {
     if (!visibleModules.some(m => m.id === module)) return;
-    setActive(module); setQuery(""); setMobileNavOpen(false);
+    setVehicleFileId(null);setActive(module); setQuery(""); setMobileNavOpen(false);
     window.scrollTo({top: 0, behavior: "instant"});
   };
   useEffect(() => {
@@ -171,7 +167,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
       .catch(() => {setOrderStatuses(Object.fromEntries(appData.workOrders.map(o=>[o.id,o.status])));setError("Status konnte nicht gespeichert werden.");});
   };
 
-  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setCreateKind(null);setCheckedInVehicles({});};
+  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setCheckedInVehicles({});};
   const refreshData = async () => {
     const epoch=sessionEpoch.current;
     try{
@@ -209,10 +205,17 @@ export function WorkshopApp({ data }: { data: AppData }) {
   }, []);
 
   const updateRecord = async (kind: CreateKind, id: string, values: Record<string,string>) => {
+    if(kind==="appointment") {
+      values={...values};
+      for(const field of ["startsAt","endsAt"])if(values[field]!==undefined&&values[field]){
+        const date=new Date(values[field]);if(!Number.isFinite(date.getTime()))throw new Error("Ungültiges Datum.");values[field]=date.toISOString();
+      }
+    }
     const response = await fetch("/api/records", {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,id,values})});
     if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"Speichern fehlgeschlagen.");}
     await refreshData();
   };
+  const openAppointment=(a:Appointment)=>setEditor({kind:"appointment",id:a.id,title:"Termin bearbeiten",subtitle:a.customer.name,fields:[{name:"title",label:"Terminart",value:a.title,required:true},{name:"startsAt",label:"Beginn",type:"datetime-local",value:localDateTime(a.startsAt),required:true},{name:"endsAt",label:"Ende",type:"datetime-local",value:localDateTime(a.endsAt),required:true},{name:"notes",label:"Notizen",type:"textarea",value:a.notes}]});
   const openCustomer = (c: Customer) => setEditor({kind:"customer",id:c.id,title:"Kunde bearbeiten",subtitle:c.name,fields:[{name:"name",label:"Name",value:c.name,required:true},{name:"phone",label:"Telefon",value:c.phone,type:"tel"},{name:"whatsapp",label:"WhatsApp",value:c.whatsapp,type:"tel"},{name:"email",label:"E-Mail",value:c.email,type:"email"},{name:"address",label:"Adresse",value:c.address},{name:"notes",label:"Notizen",value:c.notes,type:"textarea"},{name:"gdprConsent",label:"DSGVO-Einwilligung wurde erteilt",value:c.gdprConsent,type:"checkbox"}]});
   const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:v.licensePlate,fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
   const openOrder = (o:WorkOrder) => setEditor({kind:"order",id:o.id,title:"Auftrag bearbeiten",subtitle:o.number+" · "+o.vehicle.licensePlate,fields:[{name:"customerComplaint",label:"Kundenwunsch / Auftrag",value:o.customerComplaint,type:"textarea",required:true},{name:"diagnosis",label:"Diagnose",value:o.diagnosis,type:"textarea"},{name:"workPerformed",label:"Durchgeführte Arbeiten",value:o.workPerformed,type:"textarea"},{name:"laborHours",label:"Arbeitszeit (Stunden)",value:o.laborHours,type:"number",required:true},{name:"mechanicNotes",label:"Interne Notizen",value:o.mechanicNotes,type:"textarea"}]});
@@ -470,7 +473,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
 
             {(() => {
               const actions: Record<string,{kind:CreateKind;label:string}>={customers:{kind:"customer",label:"Kunde anlegen"},vehicles:{kind:"vehicle",label:"Fahrzeug anlegen"},calendar:{kind:"appointment",label:"Termin anlegen"},orders:{kind:"order",label:"Auftrag anlegen"},billing:{kind:"invoice",label:"Beleg anlegen"},reminders:{kind:"reminder",label:"Erinnerung anlegen"},inspection:{kind:"inspection",label:"Paket anlegen"},roles:{kind:"staff",label:"Benutzer anlegen"}};
-              const a=actions[active];return a&&<div className="mb-4 flex justify-end"><button className="fek-action primary w-full sm:w-auto" onClick={()=>setCreateKind(a.kind)}>+ {a.label}</button></div>;
+              const a=actions[active];return a&&<div className="mb-4 flex justify-end"><button className="fek-action primary w-full sm:w-auto" onClick={()=>openCreate(a.kind)}>+ {a.label}</button></div>;
             })()}
             <div key={active} className="fek-module-content">
             {active === "dashboard" && (
@@ -488,21 +491,21 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 data={appData}
                 checkedInVehicles={checkedInVehicles}
                 onCheckIn={(vehicleId) => setCheckedInVehicles((current) => ({ ...current, [vehicleId]: true }))}
-                onCreate={() => setCreateKind("vehicle")}
+                onCreate={() => openCreate("vehicle")}
               />
             )}
-            {active === "customers" && <Customers customers={filteredCustomers} data={appData} onEdit={openCustomer} onCreate={() => setCreateKind("customer")} onDelete={(id) => deleteRecord("customer", id)} />}
-            {active === "vehicles" && <VehicleFiles vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={() => setCreateKind("vehicle")} onDelete={(id) => deleteRecord("vehicle", id)} />}
-            {active === "calendar" && <Calendar appointments={appData.appointments} onCreate={() => setCreateKind("appointment")} onStatusChange={async(id,status)=>{try{await updateRecord("appointment",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
-            {active === "orders" && <WorkOrders orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} orderStatuses={orderStatuses} onStatusChange={updateOrderStatus} onCreate={() => setCreateKind("order")} onDelete={(id) => deleteRecord("order", id)} />}
-            {active === "billing" && <Billing invoices={appData.invoices} onCreate={() => setCreateKind("invoice")} onDelete={(id) => deleteRecord("invoice", id)} onStatusChange={async(id,status)=>{try{await updateRecord("invoice",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
-            {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={() => setCreateKind("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
-            {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => setCreateKind("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
-            {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => setCreateKind("customer")} />}
-            {active === "reports" && <Reports data={appData} report={report} onCreate={() => setCreateKind("invoice")} />}
-            {active === "inspection" && <InspectionModule inspections={appData.inspections} packages={appData.packages} onCreate={() => setCreateKind("inspection")} />}
+            {active === "customers" && <CustomerFiles customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
+            {active === "vehicles" && <VehicleFiles initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)}/>}
+            {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
+            {active === "orders" && <WorkshopOrders orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
+            {active === "billing" && <Billing invoices={appData.invoices} onCreate={() => openCreate("invoice")} onDelete={(id) => deleteRecord("invoice", id)} onStatusChange={async(id,status)=>{try{await updateRecord("invoice",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
+            {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={() => openCreate("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
+            {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
+            {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}
+            {active === "reports" && <Reports data={appData} report={report} onCreate={() => openCreate("invoice")} />}
+            {active === "inspection" && <InspectionModule inspections={appData.inspections} packages={appData.packages} onCreate={() => openCreate("inspection")} />}
             {active === "settings" && <AdminSettings settings={appData.settings} onSave={saveSettings} />}
-            {active === "roles" && <Roles staff={appData.staff} onCreate={() => setCreateKind("staff")} onDelete={(id) => deleteRecord("staff", id)} />}
+            {active === "roles" && <Roles staff={appData.staff} onCreate={() => openCreate("staff")} onDelete={(id) => deleteRecord("staff", id)} />}
             </div>
           </section>
         </div>
@@ -511,7 +514,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
           <button aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(true)}><Menu className="h-5 w-5"/><span>Mehr</span></button>
         </nav>
         {editor&&<RecordEditor key={editor.id} title={editor.title} subtitle={editor.subtitle} fields={editor.fields} onClose={()=>setEditor(null)} onSave={values=>updateRecord(editor.kind,editor.id,values)}/>}
-        {createKind && <CreateDialog data={appData} kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
+        {createKind && <CreateDialog key={createKind} defaults={createDefaults} data={appData} kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
       </div>
     </main>
   );
@@ -772,12 +775,15 @@ function EmptyState({
   );
 }
 
+type CreateContext={customerId?:string;vehicleId?:string;startsAt?:string};
 function CreateDialog({
+  defaults,
   data,
   kind,
   onClose,
   onSubmit
 }: {
+  defaults: CreateContext;
   data: AppData;
   kind: CreateKind;
   onClose: () => void;
@@ -785,8 +791,8 @@ function CreateDialog({
 }) {
   const [busy,setBusy]=useState(false);
   const [formError,setFormError]=useState("");
-  const [customerId,setCustomerId]=useState("");
-  const [vehicleId,setVehicleId]=useState("");
+  const [customerId,setCustomerId]=useState(defaults.customerId||"");
+  const [vehicleId,setVehicleId]=useState(defaults.vehicleId||"");
   const needsCustomer=["vehicle","appointment","order","invoice"].includes(kind);
   const needsVehicle=["appointment","order","reminder"].includes(kind);
   const vehicleOptions=data.vehicles.filter(v=>!needsCustomer||v.customerId===customerId);
@@ -914,7 +920,7 @@ function CreateDialog({
             {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{v.licensePlate} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
             {current.fields.map((field) => (
               <label key={field.name} className="text-sm font-bold text-steel">{field.label}
-                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&field.name!=="year"?0:undefined} required={["name","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
+                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&field.name!=="year"?0:undefined} required={["name","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
               </label>
             ))}
             {kind==="customer"&&<label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="gdprConsent"/> DSGVO-Einwilligung wurde erteilt</label>}
@@ -1230,202 +1236,6 @@ function StatusPill({ label, value }: { label: string; value: string }) {
     <div className="rounded-md border border-slate-200 bg-white/70 p-3 shadow-sm dark:border-white/10 dark:bg-white/5">
       <div className="text-[11px] font-black uppercase tracking-[0.14em] text-steel">{label}</div>
       <div className="mt-1 font-black">{value}</div>
-    </div>
-  );
-}
-
-function Customers({ customers, data, onEdit, onCreate, onDelete }: { customers: Customer[]; data:AppData; onEdit:(c:Customer)=>void; onCreate: () => void; onDelete: (id: string) => void }) {
-  if (customers.length === 0) {
-    return (
-      <EmptyState
-        icon={Users}
-        title="Noch keine Kunden angelegt"
-        description="Starten Sie mit einem echten F.E.K Autopflege Kundenprofil inklusive Kontakt, DSGVO-Status und Historie."
-        action="Neuen Kunden anlegen"
-        onAction={onCreate}
-      />
-    );
-  }
-  return (
-    <Grid>
-      {customers.map((customer) => (
-        <article key={customer.id} className="animated-enter premium-card rounded-md p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-black">{customer.name}</h2>
-              <p className="mt-1 text-sm text-steel">{customer.address || "Adresse nicht hinterlegt"}</p>
-            </div>
-            <span className={clsx("rounded-md px-2 py-1 text-xs font-bold", customer.gdprConsent ? badgeTone.OK : badgeTone.DEFEKT)}>
-              DSGVO
-            </span>
-          </div>
-          <dl className="mt-4 grid gap-2 text-sm">
-            <Info label="Telefon" value={customer.phone} />
-            <Info label="WhatsApp" value={customer.whatsapp} />
-            <Info label="E-Mail" value={customer.email || "-"} />
-            <Info label="Historie" value={`${customer.vehicles.length} Fahrzeug(e)`} />
-          </dl>
-          <p className="mt-4 rounded-md bg-slate-100 p-3 text-sm text-graphite dark:bg-white/10 dark:text-slate-200">
-            {customer.notes || "Keine Notizen"}
-          </p>
-          <details className="fek-profile-history"><summary>Fahrzeuge & Auftragshistorie</summary><div className="grid gap-2 text-sm">{customer.vehicles.map(v=><div key={v.id} className="rounded-md bg-slate-100 p-2 dark:bg-white/10"><strong>{v.licensePlate}</strong> · {v.brand} {v.model}</div>)}{data.workOrders.filter(o=>o.customer.id===customer.id).map(o=><div key={o.id} className="rounded-md border p-2 dark:border-white/10"><strong>{o.number}</strong> · {o.vehicle.licensePlate}<p className="text-xs text-steel">{o.customerComplaint} · {statusLabel[o.status]||o.status}</p></div>)}{!customer.vehicles.length&&<p className="text-steel">Keine Fahrzeuge erfasst.</p>}</div></details>
-          <div className="mt-3 flex flex-wrap gap-2"><button className="fek-action primary flex-1" onClick={()=>onEdit(customer)}>Bearbeiten</button>{customer.phone&&<a href={"tel:"+customer.phone.replace(/[^+\d]/g,"")} className="fek-action secondary"><Phone className="h-4 w-4"/> Anrufen</a>}{customer.whatsapp&&<a href={whatsappLink(customer.whatsapp,"Guten Tag, hier ist F.E.K Autopflege.")} target="_blank" rel="noopener noreferrer" className="fek-action secondary">WhatsApp</a>}</div>
-          <button onClick={() => onDelete(customer.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
-            Kunde löschen
-          </button>
-        </article>
-      ))}
-    </Grid>
-  );
-}
-
-function Calendar({ appointments, onCreate, onStatusChange }: { appointments: Appointment[]; onCreate: () => void; onStatusChange:(id:string,status:string)=>Promise<void> }) {
-  const [filter,setFilter]=useState("upcoming");
-  const [saving,setSaving]=useState("");
-  const today=new Date();today.setHours(0,0,0,0);
-  const filtered=appointments.filter(a=>filter==="all"||(filter==="upcoming"&&new Date(a.startsAt)>=today&&!["STORNIERT","ABGESCHLOSSEN"].includes(a.status))||(filter==="past"&&(new Date(a.startsAt)<today||["STORNIERT","ABGESCHLOSSEN"].includes(a.status))));
-  if (appointments.length === 0) {
-    return (
-      <EmptyState
-        icon={CalendarDays}
-        title="Noch keine Termine geplant"
-        description="Planen Sie einen Termin für einen konkreten Kunden und sein Fahrzeug."
-        action="Neuen Termin erstellen"
-        onAction={onCreate}
-      />
-    );
-  }
-  return (
-    <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
-      <Panel title="Terminübersicht" action={filtered.length+" Termine"}>
-        <div className="fek-stock-tabs" role="group" aria-label="Termine filtern">{[["upcoming","Anstehend"],["past","Vergangen / erledigt"],["all","Alle"]].map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>
-        <div className="space-y-3">
-          {!filtered.length&&<p className="text-sm text-steel">Keine Termine in dieser Ansicht.</p>}
-          {filtered.map((appointment) => (
-            <Row key={appointment.id}>
-              <div>
-                <div className="font-bold">
-                  {formatDate(appointment.startsAt)} · {formatTime(appointment.startsAt)}-{formatTime(appointment.endsAt)}
-                </div>
-                <div className="text-sm text-steel">
-                  {appointment.title} · {appointment.customer.name} · {appointment.vehicle.licensePlate}
-                </div>
-              </div>
-              <label className="fek-form-label text-xs">Status<select value={appointment.status} disabled={saving===appointment.id} className="fek-action secondary max-w-full" onChange={async e=>{setSaving(appointment.id);try{await onStatusChange(appointment.id,e.target.value)}finally{setSaving("")}}}>{["ANGEFRAGT","BESTAETIGT","STORNIERT","ABGESCHLOSSEN",...(["ANGEFRAGT","BESTAETIGT","STORNIERT","ABGESCHLOSSEN"].includes(appointment.status)?[]:[appointment.status])].map(st=><option key={st} value={st}>{statusLabel[st]||st}</option>)}</select></label>
-            </Row>
-          ))}
-        </div>
-      </Panel>
-      <Panel title="Terminplanung" action="Nach Absprache">
-        <div className="space-y-4">
-
-          <div className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-steel dark:border-white/15">
-            Neue Termine starten als Anfrage und können danach bestätigt, storniert oder abgeschlossen werden.
-          </div>
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
-function WorkOrders({
-  orders, parts, onEdit, onMaterials,
-  orderStatuses,
-  onStatusChange,
-  onCreate,
-  onDelete
-}: {
-  orders: WorkOrder[];
-  parts:Part[];
-  onEdit:(o:WorkOrder)=>void;
-  onMaterials:(id:string,values:Record<string,string>)=>Promise<void>;
-  orderStatuses: Record<string, string>;
-  onStatusChange: (orderId: string, status: string) => void;
-  onCreate: () => void;
-  onDelete: (id: string) => void;
-}) {
-  const [filter,setFilter]=useState("all");
-  const closed=["FERTIG","BEZAHLT","ABGEHOLT"];
-  const visible=orders.filter(o=>filter==="all"||(filter==="active"&&!closed.includes(orderStatuses[o.id]||o.status))||(filter==="done"&&closed.includes(orderStatuses[o.id]||o.status))||(filter==="waiting"&&(orderStatuses[o.id]||o.status)==="WARTET_AUF_TEILE"));
-  const fastStatuses = ["GEPLANT", "ANGENOMMEN", "DIAGNOSE_LAEUFT", "WARTET_AUF_TEILE", "IN_ARBEIT", "FERTIG", "BEZAHLT", "ABGEHOLT"];
-  if (orders.length === 0) {
-    return (
-      <EmptyState
-        icon={ClipboardList}
-        title="Noch keine Arbeitsaufträge"
-        description="Erstellen Sie den ersten echten digitalen Auftrag für Diagnose, Teile, Arbeitszeit und Statusführung."
-        action="Neuen Auftrag erstellen"
-        onAction={onCreate}
-      />
-    );
-  }
-  return (
-    <div className="space-y-5">
-      <div className="fek-stock-tabs" role="group" aria-label="Aufträge filtern">{[["all","Alle"],["active","Offen"],["waiting","Wartet auf Teile"],["done","Fertig"]].map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>
-      <Panel title="Statusstrecke" action="Digitaler Auftrag">
-        <div className="grid gap-2 sm:grid-cols-4 xl:grid-cols-8">
-          {workOrderFlow.map((step) => (
-            <div key={step} className="rounded-md border border-slate-200 bg-white px-3 py-2 text-center text-xs font-bold dark:border-white/10 dark:bg-white/5">
-              {step}
-            </div>
-          ))}
-        </div>
-      </Panel>
-      {!visible.length&&<p className="text-sm text-steel">Keine Aufträge in dieser Ansicht.</p>}
-      <Grid>
-        {visible.map((order) => {
-          const status = orderStatuses[order.id] ?? order.status;
-          return (
-          <article key={order.id} className="animated-enter premium-card rounded-md p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-black">{order.number}</h2>
-                <p className="text-sm text-steel">{order.customer.name} · {order.vehicle.licensePlate}</p>
-              </div>
-              <Badge value={status} />
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              {fastStatuses.slice(2, 6).map((nextStatus) => (
-                <button
-                  key={nextStatus}
-                  onClick={() => onStatusChange(order.id, nextStatus)}
-                  className={clsx(
-                    "touch-button rounded-md border px-3 py-3 text-xs font-black transition hover:-translate-y-0.5",
-                    status === nextStatus
-                      ? "border-signal bg-signal text-white shadow-lg shadow-signal/20"
-                      : "border-slate-200 bg-white/70 hover:border-signal dark:border-white/10 dark:bg-white/5"
-                  )}
-                >
-                  {statusLabel[nextStatus]}
-                </button>
-              ))}
-            </div>
-            <label className="fek-form-label mt-3">Auftragsstatus<select className="fek-action secondary w-full" value={status} onChange={e=>onStatusChange(order.id,e.target.value)}>{fastStatuses.map(st=><option key={st} value={st}>{statusLabel[st]}</option>)}</select></label>
-            <div className="mt-4 space-y-3 text-sm">
-              <TextBlock label="Kundenbeanstandung" value={order.customerComplaint} />
-              <TextBlock label="Diagnose" value={order.diagnosis || "Noch offen"} />
-              <TextBlock label="Durchgeführte Arbeiten" value={order.workPerformed || "Noch offen"} />
-              <TextBlock label="Mechaniker-Notizen" value={order.mechanicNotes || "Keine"} />
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
-              <div className="rounded-md bg-slate-100 p-3 dark:bg-white/10">
-                <div className="text-steel">Arbeitszeit</div>
-                <div className="font-black">{order.laborHours} h</div>
-              </div>
-              <div className="rounded-md bg-slate-100 p-3 dark:bg-white/10">
-                <div className="text-steel">Teile</div>
-                <div className="font-black">{order.parts.length}</div>
-              </div>
-            </div>
-            <OrderMaterials items={order.parts} parts={parts} editable={!["FERTIG","BEZAHLT","ABGEHOLT"].includes(status)&&!order.invoice} onSave={values=>onMaterials(order.id,values)}/>
-            <button onClick={()=>onEdit(order)} className="fek-action primary mt-3 w-full">Auftrag bearbeiten</button>
-            <button onClick={() => onDelete(order.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
-              Auftrag löschen
-            </button>
-          </article>
-          );
-        })}
-      </Grid>
     </div>
   );
 }

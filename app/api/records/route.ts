@@ -1,3 +1,5 @@
+import { appointmentStatuses, validAppointmentRange } from "@/lib/workshop-workflow";
+import type { Prisma } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { boundedJson, imageData, RequestError } from "@/lib/request-security";
 import { cookies } from "next/headers";
@@ -118,6 +120,7 @@ export async function POST(request: Request) {
       const startsAt=new Date(textValue(values.startsAt,"Beginn"));
       const endsAt=values.endsAt?new Date(values.endsAt):new Date(startsAt.getTime()+60*60*1000);
       if(!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt)invalid("Ungültiger Terminzeitraum.");
+      if(values.status&&!appointmentStatuses.some(s=>s===values.status))invalid("Ungültiger Terminstatus.");
       await db.appointment.create({
         data: {
           customerId: customer.id,
@@ -313,8 +316,24 @@ export async function PUT(request: Request) {
       }
     }
     if (kind === "appointment") {
-      if(!["ANGEFRAGT","BESTAETIGT","STORNIERT","ABGESCHLOSSEN"].includes(values.status))invalid("Ungültiger Terminstatus.");
-      await db.appointment.update({where:{id},data:{status:values.status}});
+      await db.$transaction(async (tx:Prisma.TransactionClient)=>{
+        const current=await tx.appointment.findUnique({where:{id}});
+        if(!current)invalid("Termin nicht gefunden.");
+        const data:Record<string,unknown>={};
+        if(values.status!==undefined){
+          if(!appointmentStatuses.some(s=>s===values.status))invalid("Ungültiger Terminstatus.");
+          data.status=values.status;
+        }
+        if(values.title!==undefined)data.title=textValue(values.title,"Terminart");
+        if(values.notes!==undefined)data.notes=String(values.notes).trim();
+        if(values.startsAt!==undefined||values.endsAt!==undefined){
+          const range=validAppointmentRange(values.startsAt??current!.startsAt.toISOString(),values.endsAt??current!.endsAt.toISOString());
+          if(!range)invalid("Ungültiger Terminzeitraum.");
+          data.startsAt=range!.from;data.endsAt=range!.to;
+        }
+        if(!Object.keys(data).length)invalid("Keine Änderungen.");
+        await tx.appointment.update({where:{id},data});
+      },{isolationLevel:"Serializable"});
     }
     if (kind === "invoice") {
       if(!["OFFEN","TEILZAHLUNG","BEZAHLT"].includes(values.status))invalid("Ungültiger Zahlungsstatus.");
