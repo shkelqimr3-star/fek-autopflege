@@ -6,6 +6,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const user = readSession(cookies().get(COOKIE_NAME)?.value);
+  const user = await readSession(cookies().get(COOKIE_NAME)?.value);
   return NextResponse.json({ user });
 }

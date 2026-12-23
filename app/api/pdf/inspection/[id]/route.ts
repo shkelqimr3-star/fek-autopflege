@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { COOKIE_NAME, readSession } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import PDFDocument from "pdfkit";
 import { currency, formatDate } from "@/lib/format";
@@ -14,6 +16,9 @@ const statusText: Record<string, string> = {
 };
 
 export async function GET(_: Request, { params }: { params: { id: string } }) {
+  const user=await readSession(cookies().get(COOKIE_NAME)?.value);
+  if(!user)return NextResponse.json({error:"Nicht angemeldet."},{status:401});
+  if(!["ADMIN","MECHANIC"].includes(user.role))return NextResponse.json({error:"Keine Berechtigung."},{status:403});
   const inspection = await findInspection(params.id);
   const settings = await getCompanySettings();
 
@@ -37,7 +42,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     doc.text(`Kilometer: ${inspection.vehicle.mileage.toLocaleString("de-DE")} km`, 68, 262);
     doc.font("Helvetica-Bold").fontSize(11).text("Kunde", 330, 210);
     doc.font("Helvetica").fontSize(10).text(inspection.vehicle.customer.name, 330, 230);
-    doc.text(inspection.vehicle.customer.phone, 330, 246);
+    if(user.role==="ADMIN")doc.text(inspection.vehicle.customer.phone, 330, 246);
     doc.text(formatDate(inspection.createdAt), 330, 262);
 
     let y = 320;

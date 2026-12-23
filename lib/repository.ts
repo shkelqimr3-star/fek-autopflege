@@ -1,28 +1,13 @@
 import { addDays, endOfMonth, startOfDay, startOfMonth } from "date-fns";
-import { createRequire } from "module";
-import { demoData } from "@/lib/demo-data";
+import { getDb } from "@/lib/db";
+import type { SessionUser } from "@/lib/auth";
 import type { AppData } from "@/components/workshop-app";
-
-const require = createRequire(import.meta.url);
-
-function getPrismaClient(): any | null {
-  try {
-    const { PrismaClient } = require("@prisma/client");
-    return new PrismaClient({
-      log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"]
-    });
-  } catch {
-    return null;
-  }
-}
-
-export async function loadAppData(): Promise<AppData> {
-  const prisma = getPrismaClient();
-  if (!prisma) {
-    return demoData();
-  }
-
-  try {
+export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
+  const prisma = getDb();
+  const admin=role==="ADMIN", mechanic=role==="MECHANIC", reception=role==="RECEPTION";
+  const workOrderFields={id:true,number:true,customerId:true,vehicleId:true,customerComplaint:true,diagnosis:true,workPerformed:true,laborHours:true,mechanicNotes:true,status:true,completedAt:true,createdAt:true};
+  const invoiceFields={id:true,number:true,customerId:true,workOrderId:true,type:true,laborCost:true,partsCost:true,discount:true,vatRate:true,total:true,status:true,issuedAt:true};
+  const bookingFields={id:true,customerName:true,phone:true,whatsapp:true,email:true,preferredDate:true,preferredTime:true,serviceType:true,message:true,gdprConsent:true,vehicleBrand:true,vehicleModel:true,licensePlate:true,mileage:true,status:true,createdAt:true};
     const todayStart = startOfDay(new Date());
     const todayEnd = addDays(todayStart, 1);
     const monthStart = startOfMonth(new Date());
@@ -49,17 +34,17 @@ export async function loadAppData(): Promise<AppData> {
       prisma.vehicle.findMany({ include: { customer: true, reminders: true }, orderBy: { licensePlate: "asc" } }),
       prisma.appointment.findMany({ include: { customer: true, vehicle: true }, orderBy: { startsAt: "asc" } }),
       prisma.appointment.findMany({ where: { startsAt: { gte: todayStart, lt: todayEnd } }, include: { customer: true, vehicle: true }, orderBy: { startsAt: "asc" } }),
-      prisma.workOrder.findMany({ include: { customer: true, vehicle: true, parts: true, invoice: {select:{id:true}} }, orderBy: { createdAt: "desc" } }),
-      prisma.invoice.findMany({ include: { customer: true, items: true, workOrder: true }, orderBy: { issuedAt: "desc" } }),
-      prisma.part.findMany({ orderBy: { name: "asc" } }),
+      reception ? Promise.resolve([]) : prisma.workOrder.findMany({ select: {...workOrderFields,customer:true,vehicle:true,parts:true,invoice:{select:{id:true}}}, orderBy: { createdAt: "desc" } }),
+      mechanic ? Promise.resolve([]) : prisma.invoice.findMany({ select: {...invoiceFields,customer:true,items:true,workOrder:{select:workOrderFields}}, orderBy: { issuedAt: "desc" } }),
+      reception ? Promise.resolve([]) : prisma.part.findMany({ orderBy: { name: "asc" } }),
       prisma.reminder.findMany({ include: { vehicle: { include: { customer: true } } }, orderBy: { dueAt: "asc" } }),
-      prisma.inspection.findMany({ include: { package: true, vehicle: { include: { customer: true } }, items: true }, orderBy: { createdAt: "desc" } }),
-      prisma.inspectionPackage.findMany({ orderBy: { basePrice: "asc" } }),
-      prisma.portalRequest.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
-      prisma.staffUser.findMany({ select: { id: true, name: true, email: true, role: true }, orderBy: { role: "asc" } }),
-      prisma.companySettings.findFirst(),
+      reception ? Promise.resolve([]) : prisma.inspection.findMany({ select: {id:true,packageId:true,vehicleId:true,reportNumber:true,notes:true,recommendation:true,estimatedCost:true,createdAt:true,package:true,vehicle:{include:{customer:true}},items:true}, orderBy: { createdAt: "desc" } }),
+      reception ? Promise.resolve([]) : prisma.inspectionPackage.findMany({ orderBy: { basePrice: "asc" } }),
+      admin ? prisma.portalRequest.findMany({ select:bookingFields,orderBy: { createdAt: "desc" }, take: 50 }) : Promise.resolve([]),
+      admin ? prisma.staffUser.findMany({ select: { id: true, name: true, email: true, role: true }, orderBy: { role: "asc" } }) : Promise.resolve([]),
+      prisma.companySettings.findFirst({select:{id:true,companyName:true,address:true,phone:true,email:true,website:true,taxNumber:true,vatRate:true,invoicePrefix:true,nextInvoiceNumber:true,openingHours:true,weekendAvailability:true,updatedAt:true}}),
       prisma.workOrder.count({ where: { completedAt: { gte: todayStart, lt: todayEnd } } }),
-      prisma.invoice.findMany({ where: { status: "BEZAHLT", type: "Rechnung", issuedAt: { gte: monthStart, lte: monthEnd } } })
+      admin ? prisma.invoice.findMany({ where: { status: "BEZAHLT", type: "Rechnung", issuedAt: { gte: monthStart, lte: monthEnd } } }) : Promise.resolve([])
     ]);
 
     const monthlyRevenue = monthlyPaidInvoices.reduce((sum: number, invoice: any) => sum + invoice.total, 0);
@@ -67,6 +52,13 @@ export async function loadAppData(): Promise<AppData> {
       .filter((order: any) => ["ANGENOMMEN", "DIAGNOSE_LAEUFT", "WARTET_AUF_TEILE", "IN_ARBEIT", "FERTIG"].includes(order.status))
       .map((order: any) => `${order.vehicle.licensePlate} ${order.vehicle.brand} ${order.vehicle.model}`);
 
+    const redact=(key:string,value:any)=>{
+      if(["photoBefore","photoAfter","photos","logoDataUrl","snapshot"].includes(key))return "";
+      if(mechanic && ["phone","whatsapp","email","address","gdprConsent","taxNumber"].includes(key))return "";
+      if(mechanic && value && typeof value==="object" && "gdprConsent" in value && "phone" in value) return {id:value.id,name:value.name,phone:"",whatsapp:"",email:"",address:"",notes:"",gdprConsent:false,vehicles:value.vehicles};
+      if(!admin && key==="taxNumber")return "";
+      return value;
+    };
     return JSON.parse(
       JSON.stringify({
         customers,
@@ -101,73 +93,10 @@ export async function loadAppData(): Promise<AppData> {
           monthlyRevenue,
           workshopVehicles
         }
-      })
+      },redact)
     );
-  } catch {
-    return demoData();
-  } finally {
-    await prisma.$disconnect();
-  }
-}
 
-export async function findInvoice(id: string) {
-  const prisma = getPrismaClient();
-  if (prisma) {
-    try {
-      const invoice = await prisma.invoice.findUnique({
-        where: { id },
-        include: { customer: true, workOrder: { include: { vehicle: true } }, items: true }
-      });
-      if (invoice) {
-        return invoice;
-      }
-    } catch {
-      // Fall through to bundled demo data.
-    } finally {
-      await prisma.$disconnect();
-    }
-  }
-  return (demoData().invoices as any[]).find((invoice) => invoice.id === id) ?? null;
 }
-
-export async function findInspection(id: string) {
-  const prisma = getPrismaClient();
-  if (prisma) {
-    try {
-      const inspection = await prisma.inspection.findUnique({
-        where: { id },
-        include: { package: true, vehicle: { include: { customer: true } }, items: true }
-      });
-      if (inspection) {
-        return inspection;
-      }
-    } catch {
-      // Fall through to bundled demo data.
-    } finally {
-      await prisma.$disconnect();
-    }
-  }
-  return (demoData().inspections as any[]).find((inspection) => inspection.id === id) ?? null;
-}
-
-export async function getCompanySettings() {
-  const prisma = getPrismaClient();
-  if (prisma) {
-    try {
-      return (
-        (await prisma.companySettings.findFirst()) ?? {
-          companyName: "F.E.K Autopflege",
-          address: "Birkenstraße 5, 71573 Allmersbach im Tal",
-          phone: "0151 68809303",
-          email: "f.e.k-autopflege@outlook.de",
-          website: "",
-          taxNumber: "",
-          vatRate: 19
-        }
-      );
-    } finally {
-      await prisma.$disconnect();
-    }
-  }
-  return demoData().settings;
-}
+export async function findInvoice(id:string){return getDb().invoice.findUnique({where:{id},include:{customer:true,workOrder:{include:{vehicle:true}},items:true}});}
+export async function findInspection(id:string){return getDb().inspection.findUnique({where:{id},include:{package:true,vehicle:{include:{customer:true}},items:true}});}
+export async function getCompanySettings(){return (await getDb().companySettings.findFirst()) ?? {companyName:"F.E.K Autopflege",address:"Birkenstraße 5, 71573 Allmersbach im Tal",phone:"0151 68809303",email:"f.e.k-autopflege@outlook.de",taxNumber:"",vatRate:19};}

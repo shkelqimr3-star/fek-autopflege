@@ -1,0 +1,11 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "crypto";
+import { parseSession,hashPassword,verifyPassword,safeEqual } from "../lib/auth";
+import { boundedJson,imageData } from "../lib/request-security";
+process.env.FEK_AUTH_SECRET="test-only-secret-".repeat(4);
+const token=(exp:number)=>{const p=Buffer.from(JSON.stringify({sid:"a".repeat(43),exp})).toString("base64url");return p+"."+createHmac("sha256",process.env.FEK_AUTH_SECRET!).update(p).digest("base64url");};
+test("reject forged, malformed, expired and legacy sessions",()=>{assert.equal(parseSession("fake"),null);assert.equal(parseSession(token(Date.now()-1000)),null);assert.equal(parseSession(token(Date.now()+10000)+"x"),null);assert.ok(parseSession(token(Date.now()+10000)));assert.equal(safeEqual("x","y"),false);});
+test("async scrypt hashes and validates passwords",async()=>{const h=await hashPassword("test-password");assert.ok(await verifyPassword("test-password",h));assert.equal(await verifyPassword("wrong",h),false);});
+test("bounded JSON rejects oversized bodies and wrong types",async()=>{const r=(body:string)=>new Request("http://localhost",{method:"POST",headers:{"content-type":"application/json"},body});assert.deepEqual(await boundedJson(r('{"ok":true}'),100),{ok:true});await assert.rejects(boundedJson(r('{"x":"'+ "a".repeat(200)+'"}'),100));await assert.rejects(boundedJson(r("[]")));});
+test("image validation blocks spoofed files and size excess",()=>{assert.throws(()=>imageData("data:image/svg+xml;base64,YQ=="));assert.throws(()=>imageData("data:image/png;base64,YQ=="));assert.throws(()=>imageData("data:image/jpeg;base64,"+"a".repeat(1000),20));});

@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { COOKIE_NAME, readSession } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import PDFDocument from "pdfkit";
 import { currency, formatDate } from "@/lib/format";
@@ -7,13 +9,17 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(_: Request, { params }: { params: { id: string } }) {
+  const user=await readSession(cookies().get(COOKIE_NAME)?.value);
+  if(!user)return NextResponse.json({error:"Nicht angemeldet."},{status:401});
+  if(!["ADMIN","RECEPTION"].includes(user.role))return NextResponse.json({error:"Keine Berechtigung."},{status:403});
   const invoice = await findInvoice(params.id);
-  const settings = await getCompanySettings();
+  const settings = invoice?.snapshot?.company ?? await getCompanySettings();
 
   if (!invoice) {
     return NextResponse.json({ error: "Beleg nicht gefunden" }, { status: 404 });
   }
 
+  const recipient=invoice.snapshot?.customer ?? invoice.customer;
   const pdf = await renderPdf((doc) => {
     drawHeader(doc, invoice.type, invoice.number, settings.companyName || "F.E.K Autopflege");
     doc.fontSize(10).fillColor("#667085").text(settings.companyName || "F.E.K Autopflege", 50, 118);
@@ -22,9 +28,9 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     doc.text(`Steuernummer: ${settings.taxNumber || "-"}`, 50, 163);
 
     doc.fillColor("#101820").fontSize(11).font("Helvetica-Bold").text("Kunde", 360, 118);
-    doc.font("Helvetica").fontSize(10).text(invoice.customer.name, 360, 136);
-    doc.text(invoice.customer.address || "", 360, 151, { width: 180 });
-    doc.text(invoice.customer.email || "", 360, 181);
+    doc.font("Helvetica").fontSize(10).text(recipient.name, 360, 136);
+    doc.text(recipient.address || "", 360, 151, { width: 180 });
+    doc.text(recipient.email || "", 360, 181);
 
     doc.moveTo(50, 220).lineTo(545, 220).strokeColor("#d0d5dd").stroke();
     doc.fillColor("#101820").font("Helvetica-Bold").fontSize(11).text("Position", 50, 238);

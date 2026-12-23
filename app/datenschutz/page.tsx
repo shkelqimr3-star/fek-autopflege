@@ -1,17 +1,10 @@
-export default function DatenschutzPage() {
-  return (
-    <main className="premium-shell min-h-screen px-4 py-10 text-ink dark:text-slate-100">
-      <section className="premium-card mx-auto max-w-3xl rounded-md p-6">
-        <div className="card-body space-y-4 text-sm leading-6 text-steel">
-          <h1 className="text-3xl font-black tracking-tight text-ink dark:text-white">Datenschutz</h1>
-          <h2 className="text-lg font-bold text-ink dark:text-white">Verantwortlicher</h2>
-          <p>F.E.K Autopflege – Faton Kryeziu<br/>Birkenstraße 5, 71573 Allmersbach im Tal<br/>Telefon: <a className="underline" href="tel:+4915168809303">0151 68809303</a><br/>E-Mail: <a className="break-all underline" href="mailto:f.e.k-autopflege@outlook.de">f.e.k-autopflege@outlook.de</a></p>
-          <p>F.E.K Autopflege verarbeitet Kundendaten, Fahrzeugdaten, Terminanfragen und Werkstattvorgänge ausschließlich zur Bearbeitung von Serviceleistungen bei F.E.K Autopflege.</p>
-          <p>Das Kundenportal nutzt keine Tracking- oder Marketing-Cookies. Eine Session-Cookie-Nutzung erfolgt nur im geschützten internen Bereich für angemeldete Mitarbeiter.</p>
-          <p>Kunden bestätigen die Verarbeitung ihrer Angaben über eine DSGVO-Einwilligung im Portal oder in der Kundenverwaltung.</p>
-          <p>Diese Datenschutzerklärung ist als professionelle Vorlage vorbereitet und sollte vor öffentlicher Nutzung rechtlich geprüft werden.</p>
-        </div>
-      </section>
-    </main>
-  );
-}
+export default function DatenschutzPage(){return <main className="premium-shell min-h-screen px-4 py-10 text-ink dark:text-slate-100"><section className="premium-card mx-auto max-w-3xl rounded-md p-6"><div className="card-body space-y-4 text-sm leading-6 text-steel">
+<h1 className="text-3xl font-black text-ink dark:text-white">Datenschutzerklärung</h1>
+<p>Verantwortlich: F.E.K Autopflege, Faton Kryeziu, Birkenstraße 5, 71573 Allmersbach im Tal, Deutschland. Telefon: <a href="tel:+4915168809303">0151 68809303</a>; E-Mail: <a href="mailto:f.e.k-autopflege@outlook.de">f.e.k-autopflege@outlook.de</a>.</p>
+<h2 className="text-lg font-bold">Terminanfragen und Kundenverwaltung</h2><p>Wir verarbeiten Namen, Kontaktdaten, Fahrzeugdaten, Terminwünsche und Nachrichten zur Bearbeitung Ihrer Anfrage und zur Durchführung von Aufträgen (Art. 6 Abs. 1 lit. b DSGVO). Pflichtangaben sind erforderlich, um Anfragen zu bearbeiten. Auftrags- und Rechnungsdaten werden zur Vertragserfüllung und zur Erfüllung gesetzlicher Pflichten (Art. 6 Abs. 1 lit. b und c DSGVO) verarbeitet.</p>
+<h2 className="text-lg font-bold">Technischer Betrieb und Sicherheit</h2><p>Beim Aufruf können IP-Adresse und technische Zugriffsdaten anfallen. Technisch notwendige Sitzungscookies dienen der Anmeldung von Mitarbeitern. Anmeldeversuche und Anfragen werden zum Schutz vor Missbrauch begrenzt (Art. 6 Abs. 1 lit. f DSGVO; berechtigtes Interesse an einem sicheren Betrieb). Das Sitzungscookie läuft nach zwölf Stunden ab. Die Website verwendet keine eigenen Marketing- oder Tracking-Cookies.</p>
+<h2 className="text-lg font-bold">Empfänger und Hosting</h2><p>Die Anwendung wird bei Vercel betrieben; die PostgreSQL-Datenbank liegt bei Neon in der AWS-Region Frankfurt. Für technische Betriebsleistungen kommen diese Dienstleister und ihre Unterauftragsverarbeiter in Betracht. Die vertraglichen Datenschutzregelungen, etwaige Drittlandübermittlungen und Garantien sind vor öffentlicher Freigabe abschließend zu prüfen. Externe Links, etwa WhatsApp oder Google Maps, führen zu Diensten mit eigenen Datenschutzhinweisen.</p>
+<h2 className="text-lg font-bold">Speicherdauer</h2><p>Wir speichern Daten nur so lange, wie dies für die jeweiligen Zwecke und gesetzliche Aufbewahrungspflichten erforderlich ist. Buchungsbelege unterliegen grundsätzlich einer achtjährigen Aufbewahrungspflicht nach § 147 AO; gesetzliche Ausnahmen und sonstige Fristen bleiben unberührt. Nicht mehr erforderliche Anfragen und Kundendaten werden nach Wegfall des Zwecks und Ablauf anwendbarer Fristen gelöscht. Das endgültige Löschkonzept wird vor Betriebsaufnahme festgelegt.</p>
+<h2 className="text-lg font-bold">Ihre Rechte</h2><p>Sie haben im Rahmen der DSGVO Anspruch auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit sowie das Recht auf Widerspruch gegen Verarbeitung aufgrund berechtigter Interessen. Soweit eine Verarbeitung auf Einwilligung beruht, können Sie diese für die Zukunft widerrufen. Sie können sich bei einer Datenschutzaufsichtsbehörde beschweren, insbesondere beim Landesbeauftragten für den Datenschutz und die Informationsfreiheit Baden-Württemberg: <a className="underline" href="https://www.baden-wuerttemberg.datenschutz.de/">baden-wuerttemberg.datenschutz.de</a>.</p>
+<p className="text-xs">Stand: Dezember 2026 – vor Freischaltung sind noch Auftragsverarbeitungsverträge, Drittlandregelungen und Löschfristen zu bestätigen.</p>
+</div></section></main>;}

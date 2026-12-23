@@ -341,7 +341,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
       const nextData = (await response.json()) as AppData;
       setAppData(nextData);
       setOrderStatuses(Object.fromEntries(nextData.workOrders.map((order) => [order.id, order.status])));
-    }
+    } else { setError("Daten konnten nicht geladen werden. Bitte erneut versuchen."); }
   };
 
   useEffect(() => {
@@ -354,6 +354,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
           setRole(dbRoleToUiRole[me.user.role] ?? "Reception");
           await refreshData();
         }
+        if(!statusResponse.ok || !meResponse.ok)setError("Verbindung zum Server fehlgeschlagen. Bitte erneut versuchen.");
         setNeedsSetup(statusResponse.ok && !status.hasUsers);
       } finally {
         setAuthChecked(true);
@@ -535,7 +536,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
             </button>
             <button
               onClick={async () => {
-                await fetch("/api/auth/logout", { method: "POST" });
+                const response=await fetch("/api/auth/logout", { method: "POST" });
+                if(!response.ok){setError("Abmeldung fehlgeschlagen. Bitte erneut versuchen.");return;}
                 setRole(null);
               }}
               className="hidden rounded-md border border-slate-200 bg-white/70 px-3 py-2 text-sm font-semibold text-graphite shadow-sm transition hover:-translate-y-0.5 hover:border-signal hover:text-signal dark:border-white/10 dark:bg-white/5 dark:text-slate-200 sm:inline-flex"
@@ -584,7 +586,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 />
                 <div className="mt-4 grid gap-2 border-t border-slate-200 pt-4 dark:border-white/10">
                   <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={exportData}><Download className="h-5 w-5"/> Daten exportieren</button>
-                  <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={async()=>{await fetch("/api/auth/logout",{method:"POST"});setMobileNavOpen(false);setRole(null);}}><LogOut className="h-5 w-5"/> Abmelden</button>
+                  <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={async()=>{const response=await fetch("/api/auth/logout",{method:"POST"});if(!response.ok){setError("Abmeldung fehlgeschlagen.");return;}setMobileNavOpen(false);setRole(null);}}><LogOut className="h-5 w-5"/> Abmelden</button>
                 </div>
               </div>
             </div>
@@ -985,7 +987,6 @@ function CreateDialog({
     invoice: {
       title: "Neue Rechnung erstellen",
       fields: [
-        { name: "number", label: "Belegnummer" },
         { name: "type", label: "Belegart", type: "invoiceType" },
         { name: "laborCost", label: "Arbeitslohn netto (€)", type: "number" },
         { name: "partsCost", label: "Material netto (€)", type: "number" },
@@ -1676,9 +1677,7 @@ function Billing({ invoices, onCreate, onDelete, onStatusChange }: { invoices: I
             PDF erstellen
           </a>
           {invoice.type==="Rechnung"&&<label className="fek-form-label mt-3">Zahlungsstatus<select className="fek-action secondary w-full" disabled={saving===invoice.id} value={invoice.status==="BEZAHLT"?"BEZAHLT":invoice.status==="TEILWEISE_BEZAHLT"||invoice.status==="TEILZAHLUNG"?"TEILZAHLUNG":"OFFEN"} onChange={async e=>{setSaving(invoice.id);try{await onStatusChange(invoice.id,e.target.value)}finally{setSaving("")}}}><option value="OFFEN">Offen</option><option value="TEILZAHLUNG">Teilzahlung</option><option value="BEZAHLT">Bezahlt</option></select></label>}
-          <button onClick={() => onDelete(invoice.id)} className="touch-button mt-2 w-full rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
-            Beleg löschen
-          </button>
+          <p className="mt-2 text-xs text-steel">Belegnummer automatisch vergeben. Belege bleiben archiviert.</p>
         </article>
       ))}
     </Grid></div>
@@ -1853,7 +1852,7 @@ function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave
           <FieldInput name="taxNumber" label="Steuernummer" defaultValue={settings.taxNumber ?? ""} />
           <FieldInput name="vatRate" label="MwSt. %" type="number" defaultValue={String(settings.vatRate)} />
           <FieldInput name="invoicePrefix" label="Rechnungspräfix" defaultValue={settings.invoicePrefix} />
-          <FieldInput name="nextInvoiceNumber" label="Nächste Rechnungsnummer" type="number" defaultValue={String(settings.nextInvoiceNumber)} />
+          <p className="text-sm text-steel">Nächste Belegnummer: {settings.nextInvoiceNumber} (automatisch)</p>
           <label className="sm:col-span-2 text-sm font-bold text-steel">
             Öffnungszeiten
             <input name="openingHours" defaultValue={settings.openingHours ?? ""} className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
@@ -1884,7 +1883,7 @@ function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave
       <Panel title="Betriebsdaten" action="F.E.K Autopflege">
         <div className="space-y-3 text-sm text-steel">
           <p>PDF-Belege nutzen Firmenname, Adresse, Telefon, E-Mail, Steuernummer, MwSt.-Satz und Rechnungsnummern aus diesen Einstellungen.</p>
-          <p>Die SQLite-Datenbank liegt lokal unter `prisma/dev.db` und bleibt nach Neustart erhalten.</p>
+          <p>Die Daten werden in der geschützten PostgreSQL-Datenbank gespeichert.</p>
           <p>Öffentliche Seiten: <a className="font-black text-signal" href="/portal" target="_blank">Kundenportal</a>, <a className="font-black text-signal" href="/impressum" target="_blank">Impressum</a>, <a className="font-black text-signal" href="/datenschutz" target="_blank">Datenschutz</a>.</p>
         </div>
       </Panel>
@@ -1903,17 +1902,19 @@ function FieldInput({ name, label, defaultValue, type = "text" }: { name: string
 
 function LogoUploadField({ defaultValue = "" }: { defaultValue?: string }) {
   const [logo, setLogo] = useState(defaultValue);
+  useEffect(()=>{if(!defaultValue)fetch("/api/settings/logo",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{if(d?.logoDataUrl)setLogo(current=>current||d.logoDataUrl)}).catch(()=>{});},[defaultValue]);
   return (
     <label className="text-sm font-bold text-steel">
       Logo Upload
       <input name="logoDataUrl" type="hidden" value={logo} />
       <input
         type="file"
-        accept="image/*"
+        accept="image/png,image/jpeg,image/webp"
         className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-2 file:text-sm file:font-black file:text-white focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white dark:file:bg-white dark:file:text-ink"
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (!file) return;
+          if(file.size>500000){alert("Bitte ein Bild mit höchstens 500 KB wählen.");event.target.value="";return;}
           const reader = new FileReader();
           reader.onload = () => setLogo(String(reader.result));
           reader.readAsDataURL(file);
@@ -2340,7 +2341,7 @@ function CheckInScreen({
           </Panel>
 
           <Panel title="Schadenfoto" action="Upload">
-            <input id="damage-photo" className="hidden" type="file" accept="image/*" capture="environment" onChange={(event) => handlePhoto(event.target.files?.[0])} />
+            <input id="damage-photo" className="hidden" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" onChange={(event) => handlePhoto(event.target.files?.[0])} />
             <button
               onClick={() => document.getElementById("damage-photo")?.click()}
               className="touch-button flex min-h-[240px] w-full items-center justify-center rounded-md border border-dashed border-slate-300 bg-white/60 text-center text-sm font-black transition hover:border-signal hover:text-signal dark:border-white/15 dark:bg-white/5"

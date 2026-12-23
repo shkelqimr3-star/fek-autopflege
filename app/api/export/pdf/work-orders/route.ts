@@ -1,3 +1,4 @@
+import { requestError } from "@/lib/request-security";
 import { NextResponse } from "next/server";
 import PDFDocument from "pdfkit";
 import { cookies } from "next/headers";
@@ -9,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const user = readSession(cookies().get(COOKIE_NAME)?.value);
+  const user = await readSession(cookies().get(COOKIE_NAME)?.value);
   if (!user || user.role !== "ADMIN") return NextResponse.json({ error: "Nur Admins duerfen exportieren." }, { status: 403 });
   const db = getDb();
   try {
@@ -44,7 +45,5 @@ export async function GET() {
         "Content-Disposition": 'attachment; filename="werkstattplan-arbeitsauftraege.pdf"'
       }
     });
-  } finally {
-    await db.$disconnect();
-  }
+  } catch(e) { return requestError(e); }
 }

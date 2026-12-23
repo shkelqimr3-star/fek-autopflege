@@ -1,3 +1,4 @@
+import { requestError } from "@/lib/request-security";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { COOKIE_NAME, readSession } from "@/lib/auth";
@@ -6,8 +7,8 @@ import { getDb } from "@/lib/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function requireAdmin() {
-  const user = readSession(cookies().get(COOKIE_NAME)?.value);
+async function requireAdmin() {
+  const user = await readSession(cookies().get(COOKIE_NAME)?.value);
   if (!user) {
     return { error: NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 }) };
   }
@@ -83,7 +84,7 @@ async function createCustomerVehicleAppointment(db: any, request: any, appointme
 }
 
 export async function PATCH(request: Request) {
-  const permission = requireAdmin();
+  const permission = await requireAdmin();
   if (permission.error) return permission.error;
 
   const body = await request.json();
@@ -132,7 +133,5 @@ export async function PATCH(request: Request) {
     });
     await db.portalRequest.update({ where: { id }, data: { status: "KONVERTIERT" } });
     return NextResponse.json({ ok: true });
-  } finally {
-    await db.$disconnect();
-  }
+  } catch(e) { return requestError(e); }
 }

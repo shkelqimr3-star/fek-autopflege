@@ -130,9 +130,10 @@ model WorkOrderPart {
 model Invoice {
   id          String        @id @default(cuid())
   number      String        @unique
+  snapshot    Json?
   customerId  String
   workOrderId String?       @unique
-  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
   workOrder   WorkOrder?    @relation(fields: [workOrderId], references: [id])
   type        String
   laborCost   Float
@@ -209,10 +210,27 @@ model InspectionItem {
 }
 
 model StaffUser {
+  sessions AuthSession[]
   id           String   @id @default(cuid())
   name         String
   email        String   @unique
   passwordHash String
   role         String
   createdAt    DateTime @default(now())
+}
+
+model AuthSession {
+  id String @id
+  userId String
+  user StaffUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([userId])
+  @@index([expiresAt])
+}
+model RateLimit {
+  key String @id
+  count Int
+  expiresAt DateTime
+  @@index([expiresAt])
 }

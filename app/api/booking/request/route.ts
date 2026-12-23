@@ -1,3 +1,4 @@
+import { boundedJson, rateLimit, clientKey, requestError, RequestError } from "@/lib/request-security";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 
@@ -32,7 +33,15 @@ function asPreferredDate(date?: string, time?: string) {
 }
 
 export async function POST(request: Request) {
-  const body = await request.json();
+  try {
+  await rateLimit("booking:"+clientKey(request),8,900);
+  const body=await boundedJson(request,16384);
+  const limits:Record<string,number>={customerName:120,phone:40,whatsapp:40,email:254,vehicleBrand:80,vehicleModel:80,licensePlate:20,serviceType:80,preferredDate:10,preferredTime:5,message:2000};
+  for(const [key,max] of Object.entries(limits))if(body[key]!==undefined&&(typeof body[key]!=="string"||body[key].length>max))throw new RequestError("Ungültiges Feld: "+key);
+  if(!/^[+0-9 ()/-]{6,40}$/.test(body.phone||"") || (body.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)))throw new RequestError("Ungültige Kontaktdaten.");
+  if(!serviceTypes.has(body.serviceType)||!/^\d{4}-\d{2}-\d{2}$/.test(body.preferredDate||"")||!/^([01]\d|2[0-3]):[0-5]\d$/.test(body.preferredTime||"")||!asPreferredDate(body.preferredDate,body.preferredTime))throw new RequestError("Ungültiger Termin oder Service.");
+  if(!Number.isSafeInteger(Number(body.mileage||0))||Number(body.mileage||0)<0||Number(body.mileage||0)>2000000)throw new RequestError("Ungültiger Kilometerstand.");
+  if(body.photos?.length)throw new RequestError("Fotos werden nicht über öffentliche Formulare angenommen.");
 
   const required = ["customerName", "phone", "vehicleBrand", "vehicleModel", "serviceType", "preferredDate", "preferredTime"];
   const missing = required.some((field) => !String(body[field] || "").trim());
@@ -68,7 +77,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ id: bookingRequest.id });
   } catch {
     return NextResponse.json({ error: "Online-Anfragen sind momentan nicht verfügbar. Bitte kontaktieren Sie uns telefonisch oder per WhatsApp." }, { status: 503 });
-  } finally {
-    await db?.$disconnect();
   }
+  }catch(e){return requestError(e);}
 }

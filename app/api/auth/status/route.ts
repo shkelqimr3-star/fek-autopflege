@@ -11,8 +11,6 @@ export async function GET() {
     const users = await db.staffUser.count();
     return NextResponse.json({ hasUsers: users > 0 });
   } catch {
-    return NextResponse.json({ hasUsers: false, setupAvailable: false }, { status: 503 });
-  } finally {
-    await db?.$disconnect();
+    return NextResponse.json({ hasUsers: null, setupAvailable: false }, { status: 503 });
   }
 }

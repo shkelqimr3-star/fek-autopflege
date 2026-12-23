@@ -1,3 +1,4 @@
+import { boundedJson, imageData, RequestError } from "@/lib/request-security";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { COOKIE_NAME, hashPassword, readSession } from "@/lib/auth";
@@ -20,8 +21,8 @@ function dateOrNow(value?: string) {
   return Number.isNaN(date.getTime()) ? new Date() : date;
 }
 
-function requirePermission(kind: Kind) {
-  const user = readSession(cookies().get(COOKIE_NAME)?.value);
+async function requirePermission(kind: Kind) {
+  const user = await readSession(cookies().get(COOKIE_NAME)?.value);
   if (!user) {
     return { error: NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 }) };
   }
@@ -36,6 +37,7 @@ function invalid(message:string): never {throw new RecordError(message);}
 function textValue(v:unknown, label:string){const value=String(v??"").trim();if(!value)invalid(label+" fehlt.");return value;}
 function numeric(v:unknown,label:string,integer=false){const n=Number(v);if(v===""||v===undefined||!Number.isFinite(n)||n<0||n>1000000000||(integer&&!Number.isSafeInteger(n)))invalid(label+" ist ungültig.");return n;}
 function dbError(error:unknown){
+  if(error instanceof RequestError)return NextResponse.json({error:error.message},{status:error.status});
   if(error instanceof RecordError)return NextResponse.json({error:error.message},{status:400});
   const code=(error as {code?:string})?.code;
   if(code==="P2034")return NextResponse.json({error:"Gleichzeitige Änderung. Bitte erneut versuchen."},{status:409});
@@ -65,10 +67,10 @@ function partFields(values:Record<string,string>,creating:boolean){
 }
 
 export async function POST(request: Request) {
-  const body = await request.json();
+  let body:any;try{body=await boundedJson(request,1500000);}catch(e){return dbError(e);}
   const kind = body.kind as Kind;
   const values = (body.values || {}) as Record<string, string>;
-  const permission = requirePermission(kind);
+  const permission = await requirePermission(kind);
   if (permission.error) return permission.error;
 
   const db = getDb();
@@ -143,8 +145,8 @@ export async function POST(request: Request) {
           laborHours: Number(values.laborHours || 0),
           mechanicNotes: values.mechanicNotes || "",
           status: values.status || "GEPLANT",
-          photoBefore: values.photoBefore || "",
-          photoAfter: values.photoAfter || ""
+          photoBefore: imageData(values.photoBefore),
+          photoAfter: imageData(values.photoAfter)
         }
       });
     }
@@ -158,9 +160,19 @@ export async function POST(request: Request) {
       if(discount>laborCost+partsCost||vatRate>100)invalid("Rabatt oder Steuersatz ungültig.");
       const net=laborCost+partsCost-discount;
       const total=Math.round(net*(1+vatRate/100)*100)/100;
-      await db.invoice.create({
+      if(!["Rechnung","Angebot"].includes(values.type||"Rechnung"))invalid("Ungültiger Belegtyp.");
+      await db.$transaction(async(tx:any)=>{
+        const settings=await tx.companySettings.findFirst();
+        if(!settings)invalid("Bitte zuerst Firmeneinstellungen vervollständigen.");
+        const currentCustomer=await tx.customer.findUnique({where:{id:customer.id}});
+        if(!currentCustomer)invalid("Kunde nicht gefunden.");
+        const snapshot={customer:{name:currentCustomer.name,address:currentCustomer.address,email:currentCustomer.email},company:{companyName:settings.companyName,address:settings.address,phone:settings.phone,email:settings.email,taxNumber:settings.taxNumber}};
+        const updated=await tx.companySettings.update({where:{id:settings.id},data:{nextInvoiceNumber:{increment:1}}});
+        const number=`${values.type==="Angebot"?"ANG":settings.invoicePrefix}-${new Date().getFullYear()}-${String(updated.nextInvoiceNumber-1).padStart(6,"0")}`;
+        await tx.invoice.create({
         data: {
-          number: values.number || `RE-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`,
+          number,
+          snapshot,
           customerId: customer.id,
           type: values.type || "Rechnung",
           laborCost,
@@ -171,11 +183,12 @@ export async function POST(request: Request) {
           status: values.status || "OFFEN",
           items: {
             create: values.description
-              ? [{ description: values.description, quantity: Number(values.quantity || 1), unitPrice: laborCost || total }]
+              ? [{ description: values.description, quantity: numeric(values.quantity || 1,"Menge"), unitPrice: laborCost || partsCost }]
               : []
           }
         }
       });
+      },{isolationLevel:"Serializable"});
     }
 
     if (kind === "part") {
@@ -209,34 +222,25 @@ export async function POST(request: Request) {
     }
 
     if (kind === "staff") {
-      if (!values.password || values.password.length < 8) return NextResponse.json({ error: "Passwort muss mindestens 8 Zeichen haben." }, { status: 400 });
-      await db.staffUser.create({
-        data: {
-          name: values.name || "Neuer Benutzer",
-          email: String(values.email || "").toLowerCase(),
-          passwordHash: hashPassword(values.password),
-          role: (values.role || "MECHANIC")
-            .replace("Mechanic", "MECHANIC")
-            .replace("Reception", "RECEPTION")
-            .replace("Admin", "ADMIN")
-        }
-      });
+      if (!values.password || values.password.length < 8 || Buffer.byteLength(values.password)>256) return NextResponse.json({ error: "Passwort muss mindestens 8 Zeichen haben." }, { status: 400 });
+      const role=({Mechanic:"MECHANIC",Reception:"RECEPTION",Admin:"ADMIN"} as Record<string,string>)[values.role]||values.role||"MECHANIC";
+      if(!["ADMIN","MECHANIC","RECEPTION"].includes(role))invalid("Ungültige Rolle.");
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email||"")||values.email.length>254)invalid("Ungültige E-Mail-Adresse.");
+      await db.staffUser.create({data:{name:values.name||"Neuer Benutzer",email:values.email.trim().toLowerCase(),passwordHash:await hashPassword(values.password),role}});
     }
 
     return NextResponse.json({ ok: true });
   } catch(error) {
     return dbError(error);
-  } finally {
-    await db.$disconnect();
   }
 }
 
 export async function PUT(request: Request) {
-  const body = await request.json();
+  let body:any;try{body=await boundedJson(request,1500000);}catch(e){return dbError(e);}
   const kind = body.kind as Kind;
   const id = String(body.id || "");
   const values = (body.values || {}) as Record<string, string>;
-  const permission = requirePermission(kind);
+  const permission = await requirePermission(kind);
   if (permission.error) return permission.error;
   const db = getDb();
   try {
@@ -319,8 +323,6 @@ export async function PUT(request: Request) {
     return NextResponse.json({ ok: true });
   } catch(error) {
     return dbError(error);
-  } finally {
-    await db.$disconnect();
   }
 }
 
@@ -328,13 +330,15 @@ export async function DELETE(request: Request) {
   const { searchParams } = new URL(request.url);
   const kind = searchParams.get("kind") as Kind;
   const id = searchParams.get("id") || "";
-  const permission = requirePermission(kind);
+  const permission = await requirePermission(kind);
   if (permission.error) return permission.error;
   const db = getDb();
   try {
     if (kind === "customer") {
-      if(await db.workOrder.count({where:{customerId:id}})||await db.invoice.count({where:{customerId:id}}))invalid("Kunde besitzt Aufträge oder Belege und kann nicht gelöscht werden.");
-      await db.customer.delete({where:{id}});
+      await db.$transaction(async(tx:any)=>{
+        if(await tx.workOrder.count({where:{customerId:id}})||await tx.invoice.count({where:{customerId:id}}))invalid("Kunde besitzt Aufträge oder Belege und kann nicht gelöscht werden.");
+        await tx.customer.delete({where:{id}});
+      },{isolationLevel:"Serializable"});
     }
     if (kind === "vehicle") {
       if(await db.workOrder.count({where:{vehicleId:id}}))invalid("Fahrzeug besitzt Aufträge und kann nicht gelöscht werden.");
@@ -345,7 +349,7 @@ export async function DELETE(request: Request) {
       if(await db.workOrderPart.count({where:{workOrderId:id}})||await db.invoice.count({where:{workOrderId:id}}))invalid("Auftrag enthält Materialbuchungen oder Belege und kann nicht gelöscht werden.");
       await db.workOrder.delete({where:{id}});
     }
-    if (kind === "invoice") await db.invoice.delete({ where: { id } });
+    if (kind === "invoice") return NextResponse.json({error:"Belege dürfen nicht gelöscht werden. Bitte eine Korrektur mit der Buchhaltung abstimmen."},{status:403});
     if (kind === "part") {
       if(permission.user?.role!=="ADMIN")return NextResponse.json({error:"Nur Admins dürfen Artikel löschen."},{status:403});
       if(await db.workOrderPart.count({where:{partId:id}}))return NextResponse.json({error:"Artikel wird in Aufträgen verwendet und kann nicht gelöscht werden."},{status:409});
@@ -353,11 +357,16 @@ export async function DELETE(request: Request) {
     }
     if (kind === "reminder") await db.reminder.delete({ where: { id } });
     if (kind === "inspection") await db.inspectionPackage.delete({ where: { id } });
-    if (kind === "staff") await db.staffUser.delete({ where: { id } });
+    if (kind === "staff") {
+      if(id===permission.user?.id)invalid("Sie können Ihr eigenes Konto nicht löschen.");
+      await db.$transaction(async(tx:any)=>{
+        const target=await tx.staffUser.findUnique({where:{id}});
+        if(target?.role==="ADMIN" && await tx.staffUser.count({where:{role:"ADMIN"}})<=1)invalid("Mindestens ein Admin muss vorhanden bleiben.");
+        await tx.staffUser.delete({where:{id}});
+      },{isolationLevel:"Serializable"});
+    }
     return NextResponse.json({ ok: true });
   } catch(error) {
     return dbError(error);
-  } finally {
-    await db.$disconnect();
   }
 }
