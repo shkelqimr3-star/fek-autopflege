@@ -59,7 +59,7 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
     doc.fillColor("#ffffff").font("Helvetica-Bold").fontSize(13).text("Gesamtbetrag", 346, y + 96);
     doc.text(currency.format(invoice.total), 460, y + 96, { width: 70, align: "right" });
 
-    doc.fillColor("#667085").font("Helvetica").fontSize(9).text(`Datum: ${formatDate(invoice.issuedAt)} · Zahlungsstatus: ${invoice.status}`, 50, 725);
+    doc.fillColor("#667085").font("Helvetica").fontSize(9).text(`Datum: ${formatDate(invoice.issuedAt)}`, 50, 725);
     if (invoice.workOrder?.vehicle) {
       doc.text(`Fahrzeug: ${invoice.workOrder.vehicle.licensePlate} · ${invoice.workOrder.vehicle.brand} ${invoice.workOrder.vehicle.model}`, 50, 740);
     }

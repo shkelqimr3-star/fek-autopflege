@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { boundedJson, imageData, RequestError } from "@/lib/request-security";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
@@ -167,8 +168,13 @@ export async function POST(request: Request) {
         const currentCustomer=await tx.customer.findUnique({where:{id:customer.id}});
         if(!currentCustomer)invalid("Kunde nicht gefunden.");
         const snapshot={customer:{name:currentCustomer.name,address:currentCustomer.address,email:currentCustomer.email},company:{companyName:settings.companyName,address:settings.address,phone:settings.phone,email:settings.email,taxNumber:settings.taxNumber}};
-        const updated=await tx.companySettings.update({where:{id:settings.id},data:{nextInvoiceNumber:{increment:1}}});
-        const number=`${values.type==="Angebot"?"ANG":settings.invoicePrefix}-${new Date().getFullYear()}-${String(updated.nextInvoiceNumber-1).padStart(6,"0")}`;
+        let number:string;
+        const year=new Date().getFullYear();
+        if(values.type==="Angebot")number=`ANG-${year}-${randomUUID().replaceAll("-","").slice(0,12).toUpperCase()}`;
+        else {
+          const updated=await tx.companySettings.update({where:{id:settings.id},data:{nextInvoiceNumber:{increment:1}}});
+          number=`${settings.invoicePrefix}-${year}-${String(updated.nextInvoiceNumber-1).padStart(6,"0")}`;
+        }
         await tx.invoice.create({
         data: {
           number,

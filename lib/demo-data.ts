@@ -1,4 +1,4 @@
-import type { AppData } from "@/components/workshop-app";
+import type { AppData } from "@/lib/workshop-types";
 
 export function demoData(): AppData {
   return {

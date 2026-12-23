@@ -1,7 +1,7 @@
 import { addDays, endOfMonth, startOfDay, startOfMonth } from "date-fns";
 import { getDb } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth";
-import type { AppData } from "@/components/workshop-app";
+import type { AppData } from "@/lib/workshop-types";
 export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
   const prisma = getDb();
   const admin=role==="ADMIN", mechanic=role==="MECHANIC", reception=role==="RECEPTION";
