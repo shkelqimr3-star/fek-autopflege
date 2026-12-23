@@ -32,6 +32,9 @@ import {
   X
 } from "lucide-react";
 import clsx from "clsx";
+import { BillingWorkspace, InvoiceDialog } from "@/components/billing-workspace";
+import { FinancialReports } from "@/components/financial-reports";
+import type {DocumentKind} from "@/lib/billing";
 import { CustomerFiles } from "@/components/customer-files";
 import { WorkshopCalendar } from "@/components/workshop-calendar";
 import { WorkshopOrders } from "@/components/workshop-orders";
@@ -298,20 +301,6 @@ export function WorkshopApp({ data }: { data: AppData }) {
       .includes(lowerQuery)
   );
 
-  const report = useMemo(() => {
-    const openInvoices = appData.invoices.filter((invoice) => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT");
-    const partsProfit = appData.parts.reduce((sum, part) => sum + (part.sellingPrice - part.purchasePrice) * part.quantity, 0);
-    const bestCustomers = [...appData.customers]
-      .map((customer) => ({
-        name: customer.name,
-        revenue: appData.invoices
-          .filter((invoice) => invoice.customer.id === customer.id && invoice.type === "Rechnung" && invoice.status === "BEZAHLT")
-          .reduce((sum, invoice) => sum + invoice.total, 0)
-      }))
-      .sort((a, b) => b.revenue - a.revenue);
-    return { openInvoices, partsProfit, bestCustomers };
-  }, [appData]);
-
   const exportData = () => {
     const blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -498,11 +487,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
             {active === "vehicles" && <VehicleFiles initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)}/>}
             {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
             {active === "orders" && <WorkshopOrders orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
-            {active === "billing" && <Billing invoices={appData.invoices} onCreate={() => openCreate("invoice")} onDelete={(id) => deleteRecord("invoice", id)} onStatusChange={async(id,status)=>{try{await updateRecord("invoice",id,{status});}catch(e){setError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}}} />}
+            {active === "billing" && <BillingWorkspace invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
             {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={() => openCreate("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
             {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}
-            {active === "reports" && <Reports data={appData} report={report} onCreate={() => openCreate("invoice")} />}
+            {active === "reports" && <FinancialReports data={appData}/>}
             {active === "inspection" && <InspectionModule inspections={appData.inspections} packages={appData.packages} onCreate={() => openCreate("inspection")} />}
             {active === "settings" && <AdminSettings settings={appData.settings} onSave={saveSettings} />}
             {active === "roles" && <Roles staff={appData.staff} onCreate={() => openCreate("staff")} onDelete={(id) => deleteRecord("staff", id)} />}
@@ -514,7 +503,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
           <button aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(true)}><Menu className="h-5 w-5"/><span>Mehr</span></button>
         </nav>
         {editor&&<RecordEditor key={editor.id} title={editor.title} subtitle={editor.subtitle} fields={editor.fields} onClose={()=>setEditor(null)} onSave={values=>updateRecord(editor.kind,editor.id,values)}/>}
-        {createKind && <CreateDialog key={createKind} defaults={createDefaults} data={appData} kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
+        {createKind==="invoice" ? <InvoiceDialog data={appData} initialType={createDefaults.invoiceType} customerId={createDefaults.customerId} onClose={()=>setCreateKind(null)} onSubmit={values=>addRecord("invoice",values)}/> : createKind && <CreateDialog key={createKind} defaults={createDefaults} data={appData} kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
       </div>
     </main>
   );
@@ -775,7 +764,7 @@ function EmptyState({
   );
 }
 
-type CreateContext={customerId?:string;vehicleId?:string;startsAt?:string};
+type CreateContext={invoiceType?:DocumentKind;customerId?:string;vehicleId?:string;startsAt?:string};
 function CreateDialog({
   defaults,
   data,
@@ -956,7 +945,7 @@ function Dashboard({
   onStatusChange: (orderId: string, status: string) => void;
   onBookingAction: (id: string, action: "confirm" | "reject" | "convert") => void;
 }) {
-  const openInvoices = data.invoices.filter((invoice) => invoice.status !== "BEZAHLT").length;
+  const openInvoices = data.invoices.filter((invoice) => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
   const lowStock = data.parts.filter((part) => part.quantity <= part.lowStockAt).length;
   const activeOrders = data.workOrders.filter((order) => ["DIAGNOSE_LAEUFT", "WARTET_AUF_TEILE", "IN_ARBEIT"].includes(orderStatuses[order.id] ?? order.status)).length;
   const isCleanInstall =
@@ -1240,65 +1229,6 @@ function StatusPill({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Billing({ invoices, onCreate, onDelete, onStatusChange }: { invoices: Invoice[]; onCreate: () => void; onDelete: (id: string) => void; onStatusChange:(id:string,status:string)=>Promise<void> }) {
-  const [filter,setFilter]=useState("all");
-  const [search,setSearch]=useState("");
-  const [saving,setSaving]=useState("");
-  const filtered=invoices.filter(i=>(filter==="all"||(filter==="open"&&i.type==="Rechnung"&&i.status!=="BEZAHLT")||(filter==="paid"&&i.type==="Rechnung"&&i.status==="BEZAHLT")||(filter==="quote"&&i.type==="Angebot"))&&[i.number,i.customer.name,i.type].join(" ").toLowerCase().includes(search.toLowerCase()));
-  if (invoices.length === 0) {
-    return (
-      <EmptyState
-        icon={FileText}
-        title="Noch keine Angebote oder Rechnungen"
-        description="Erstellen Sie den ersten echten Beleg mit F.E.K Autopflege Branding, MwSt. und Zahlungsstatus."
-        action="Neue Rechnung erstellen"
-        onAction={onCreate}
-      />
-    );
-  }
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3">
-        <MiniStat label="Rechnungsbetrag offen*" value={currency.format(invoices.filter(i=>i.type==="Rechnung"&&i.status!=="BEZAHLT").reduce((n,i)=>n+i.total,0))}/>
-        <MiniStat label="Bezahlte Rechnungen" value={currency.format(invoices.filter(i=>i.type==="Rechnung"&&i.status==="BEZAHLT").reduce((n,i)=>n+i.total,0))}/>
-        <MiniStat label="Angebote" value={String(invoices.filter(i=>i.type==="Angebot").length)}/>
-      </div>
-      <p className="text-xs text-steel">* Bruttobeträge offener Rechnungen; Teilzahlungen werden nicht abgezogen.</p>
-      <div className="fek-stock-filters"><label className="fek-stock-search"><Search size={18}/><input aria-label="Belege suchen" placeholder="Beleg oder Kunde suchen" value={search} onChange={e=>setSearch(e.target.value)}/></label><select aria-label="Belege filtern" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Alle Belege</option><option value="open">Offene Rechnungen</option><option value="paid">Bezahlt</option><option value="quote">Angebote</option></select></div>
-      {!filtered.length&&<p className="rounded-md border p-4 text-sm text-steel">Keine passenden Belege.</p>}
-    <Grid>
-      {filtered.map((invoice) => (
-        <article key={invoice.id} className="animated-enter premium-card rounded-md p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-black">{invoice.number}</h2>
-              <p className="text-sm text-steel">{invoice.type} · {invoice.customer.name}</p>
-            </div>
-            <Badge value={invoice.status} />
-          </div>
-          <dl className="mt-4 grid gap-2 text-sm">
-            <Info label="Arbeitslohn" value={currency.format(invoice.laborCost)} />
-            <Info label="Teile" value={currency.format(invoice.partsCost)} />
-            <Info label="Rabatt" value={currency.format(invoice.discount)} />
-            <Info label="MwSt." value={`${invoice.vatRate}%`} />
-            <Info label="Gesamt" value={currency.format(invoice.total)} strong />
-          </dl>
-          <a
-            href={`/api/pdf/invoice/${invoice.id}`}
-            target="_blank"
-            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-ink px-3 py-2 text-sm font-bold text-white dark:bg-white dark:text-ink"
-          >
-            <Download className="h-4 w-4" />
-            PDF erstellen
-          </a>
-          {invoice.type==="Rechnung"&&<label className="fek-form-label mt-3">Zahlungsstatus<select className="fek-action secondary w-full" disabled={saving===invoice.id} value={invoice.status==="BEZAHLT"?"BEZAHLT":invoice.status==="TEILWEISE_BEZAHLT"||invoice.status==="TEILZAHLUNG"?"TEILZAHLUNG":"OFFEN"} onChange={async e=>{setSaving(invoice.id);try{await onStatusChange(invoice.id,e.target.value)}finally{setSaving("")}}}><option value="OFFEN">Offen</option><option value="TEILZAHLUNG">Teilzahlung</option><option value="BEZAHLT">Bezahlt</option></select></label>}
-          <p className="mt-2 text-xs text-steel">Belegnummer automatisch vergeben. Belege bleiben archiviert.</p>
-        </article>
-      ))}
-    </Grid></div>
-  );
-}
-
 function Reminders({ reminders, onCreate, onDelete, onToggle }: { reminders: Reminder[]; onToggle:(id:string,done:boolean)=>Promise<void>; onCreate: () => void; onDelete: (id: string) => void }) {
   const [filter,setFilter]=useState("open");
   const visible=reminders.filter(r=>filter==="all"||(filter==="open"&&!r.done)||(filter==="done"&&r.done));
@@ -1407,38 +1337,6 @@ function Communication({ customers, onCreate }: { customers: Customer[]; onCreat
       </Grid>
     </div>
   );
-}
-
-function Reports({ data, report, onCreate }: { data: AppData; report: { openInvoices: Invoice[]; partsProfit: number; bestCustomers: { name: string; revenue: number }[] }; onCreate: () => void }) {
-  const [period,setPeriod]=useState(6);
-  const now=new Date();
-  const receipts=data.invoices.filter(i=>i.type==="Rechnung"&&i.status==="BEZAHLT");
-  const months=Array.from({length:period},(_,i)=>{const date=new Date(now.getFullYear(),now.getMonth()-period+1+i,1);const next=new Date(date.getFullYear(),date.getMonth()+1,1);const items=receipts.filter(r=>new Date(r.issuedAt)>=date&&new Date(r.issuedAt)<next);return {label:new Intl.DateTimeFormat("de-DE",{month:"short",year:"2-digit"}).format(date),total:items.reduce((sum,r)=>sum+r.total,0),count:items.length}});
-  const maximum=Math.max(1,...months.map(m=>m.total));
-  const openValue=report.openInvoices.reduce((n,i)=>n+i.total,0);
-  const orderCount=(status:string)=>data.workOrders.filter(o=>o.status===status).length;
-  const stockValue=data.parts.reduce((n,p)=>n+p.quantity*p.purchasePrice,0);
-  const materials=data.workOrders.flatMap(o=>o.parts);
-  const used=Object.entries(materials.reduce<Record<string,number>>((acc,p)=>{acc[p.name]=(acc[p.name]||0)+p.quantity;return acc},{})).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  return <div className="space-y-4">
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <MiniStat label="Bezahlte Rechnungen (Monat)" value={currency.format(data.metrics.monthlyRevenue)}/>
-      <MiniStat label="Offene Rechnungen (Brutto)" value={currency.format(openValue)}/>
-      <MiniStat label="Lagerwert (EK)" value={currency.format(stockValue)}/>
-      <MiniStat label="Offene Aufträge" value={String(data.metrics.openWorkOrders)}/>
-    </div>
-    <p className="text-xs text-steel">Rechnungsbeträge nach Belegdatum, nicht Zahlungseingangsdatum. Teilzahlungen sind nicht betragsmäßig erfasst und werden nicht abgezogen.</p>
-    <section className="fek-stock-panel">
-      <div className="fek-stock-toolbar"><div><h2 className="text-xl font-black tracking-tight">Bezahlte Rechnungen</h2><p className="text-sm text-steel">{currency.format(months.reduce((n,m)=>n+m.total,0))} · {months.reduce((n,m)=>n+m.count,0)} Belege</p></div><select className="fek-edit-input !w-auto" aria-label="Zeitraum" value={period} onChange={e=>setPeriod(Number(e.target.value))}><option value={3}>3 Monate</option><option value={6}>6 Monate</option><option value={12}>12 Monate</option></select></div>
-      <div className="fek-report-chart" role="list" aria-label="Bezahlte Rechnungen nach Monat">{months.map(m=><div role="listitem" key={m.label} className="fek-report-row"><span>{m.label}</span><div className="fek-report-track"><div style={{width:(m.total/maximum*100)+"%"}}/></div><strong>{currency.format(m.total)}</strong></div>)}</div>
-    </section>
-    <div className="grid gap-4 xl:grid-cols-2">
-      <Panel title="Aufträge nach Status"><div className="grid gap-3">{["GEPLANT","ANGENOMMEN","DIAGNOSE_LAEUFT","WARTET_AUF_TEILE","IN_ARBEIT","FERTIG","BEZAHLT","ABGEHOLT"].map(st=><Info key={st} label={statusLabel[st]||st} value={String(orderCount(st))} strong/>)}</div></Panel>
-      <Panel title="Materialverbrauch"><div className="grid gap-3">{used.length?used.map(([name,count])=><Info key={name} label={name} value={count+" Stk."} strong/>):<p className="text-sm text-steel">Noch keine Materialbuchungen.</p>}<Info label="Potenzielle Lager-Marge (nicht realisiert)" value={currency.format(report.partsProfit)}/></div></Panel>
-      <Panel title="Kunden nach bezahlten Rechnungen"><div className="grid gap-3">{report.bestCustomers.filter(c=>c.revenue>0).slice(0,5).map((c,i)=><Info key={c.name+i} label={c.name} value={currency.format(c.revenue)} strong/>)}{!receipts.length&&<p className="text-sm text-steel">Noch keine bezahlten Rechnungen.</p>}</div></Panel>
-      <Panel title="Rechnungsstatus"><div className="grid gap-3">{[["Offen",data.invoices.filter(i=>i.type==="Rechnung"&&["OFFEN","UNBEZAHLT"].includes(i.status)).length],["Teilzahlung",data.invoices.filter(i=>i.type==="Rechnung"&&["TEILZAHLUNG","TEILWEISE_BEZAHLT"].includes(i.status)).length],["Bezahlt",receipts.length],["Angebote",data.invoices.filter(i=>i.type==="Angebot").length]].map(([label,count])=><Info key={label} label={String(label)} value={String(count)} strong/>)}<button className="fek-action primary mt-1" onClick={onCreate}>Beleg anlegen</button></div></Panel>
-    </div>
-  </div>;
 }
 
 function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave: (values: Record<string, string>) => void }) {

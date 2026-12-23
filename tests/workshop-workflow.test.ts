@@ -18,7 +18,7 @@ test("daily calendar includes overnight appointments but excludes those ending a
 });
 test("overlap warning ignores cancelled, completed and touching appointments",()=>{
  const a=[apt("a","2026-12-23T09:00Z","2026-12-23T10:00Z"),apt("b","2026-12-23T09:30Z","2026-12-23T10:00Z"),apt("c","2026-12-23T10:00Z","2026-12-23T11:00Z"),apt("d","2026-12-23T09:00Z","2026-12-23T11:00Z","STORNIERT"),apt("e","2026-12-23T09:00Z","2026-12-23T11:00Z","ABGESCHLOSSEN")];
- assert.deepEqual([...overlappingIds(a)].sort(),["a","b"]);
+ assert.deepEqual(Array.from(overlappingIds(a)).sort(),["a","b"]);
 });
 test("customer history links by exact ID and respects visible roles",()=>{
  const data={vehicles:[{id:"v",customerId:"a"},{id:"x",customerId:"b"}],appointments:[apt("t","2026-12-23T09:00Z","2026-12-23T10:00Z")],workOrders:[{id:"o",customer:{id:"a"}},{id:"x",customer:{id:"b"}}],invoices:[{id:"i",customer:{id:"a"}},{id:"x",customer:{id:"b"}}]} as AppData;

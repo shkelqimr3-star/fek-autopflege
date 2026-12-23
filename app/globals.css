@@ -447,3 +447,10 @@ html{scroll-behavior:smooth}
 .fek-week-day[aria-pressed=true] {border-color:#d52b33;box-shadow:inset 0 0 0 1px #d52b33;background:rgb(213 43 51 / .09)}
 .fek-week-day:focus-visible {outline:2px solid #d52b33;outline-offset:2px}
 @media (max-width:640px){.fek-workflow-row{align-items:stretch;flex-direction:column}.fek-workflow-row>.fek-action{width:100%}.fek-week-grid{grid-template-columns:repeat(7,minmax(58px,1fr))}}
+
+.fek-invoice-line{border:1px solid rgb(148 163 184 / .35);border-radius:10px;padding:12px;display:grid;gap:12px;min-width:0}
+.fek-finance-month{display:grid;grid-template-columns:58px minmax(0,1fr) minmax(90px,auto);align-items:center;gap:10px;font-size:13px}
+.fek-finance-bars{display:grid;gap:4px;min-width:0}
+.fek-finance-bars>div{height:9px;border-radius:4px;background:#d52b33}
+.fek-finance-bars>div+div{background:#10a36e}
+@media(max-width:420px){.fek-finance-month{grid-template-columns:43px minmax(0,1fr) minmax(80px,auto);gap:6px;font-size:11px}}

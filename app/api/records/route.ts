@@ -1,3 +1,4 @@
+import { BillingError, calculateDocument, parseDocumentDate } from "@/lib/billing";
 import { appointmentStatuses, validAppointmentRange } from "@/lib/workshop-workflow";
 import type { Prisma } from "@prisma/client";
 import { randomUUID } from "crypto";
@@ -41,7 +42,7 @@ function textValue(v:unknown, label:string){const value=String(v??"").trim();if(
 function numeric(v:unknown,label:string,integer=false){const n=Number(v);if(v===""||v===undefined||!Number.isFinite(n)||n<0||n>1000000000||(integer&&!Number.isSafeInteger(n)))invalid(label+" ist ungültig.");return n;}
 function dbError(error:unknown){
   if(error instanceof RequestError)return NextResponse.json({error:error.message},{status:error.status});
-  if(error instanceof RecordError)return NextResponse.json({error:error.message},{status:400});
+  if(error instanceof RecordError||error instanceof BillingError)return NextResponse.json({error:error.message},{status:400});
   const code=(error as {code?:string})?.code;
   if(code==="P2034")return NextResponse.json({error:"Gleichzeitige Änderung. Bitte erneut versuchen."},{status:409});
   if(code==="P2002")return NextResponse.json({error:"Diese Nummer ist bereits vergeben."},{status:409});
@@ -157,23 +158,29 @@ export async function POST(request: Request) {
 
     if (kind === "invoice") {
       const customer = await selectedCustomer(db, values);
-      const laborCost=numeric(values.laborCost||0,"Arbeitslohn");
-      const partsCost=numeric(values.partsCost||0,"Material");
-      const discount=numeric(values.discount||0,"Rabatt");
-      const vatRate=numeric(values.vatRate??19,"MwSt.");
-      if(discount>laborCost+partsCost||vatRate>100)invalid("Rabatt oder Steuersatz ungültig.");
-      const net=laborCost+partsCost-discount;
-      const total=Math.round(net*(1+vatRate/100)*100)/100;
-      if(!["Rechnung","Angebot"].includes(values.type||"Rechnung"))invalid("Ungültiger Belegtyp.");
+      const type=values.type||"Rechnung";
+      if(!["Rechnung","Angebot"].includes(type))invalid("Ungültiger Belegtyp.");
+      let raw:unknown;
+      if(values.lines!==undefined){
+        if(typeof values.lines!=="string"||values.lines.length>40000)invalid("Ungültige Positionen.");
+        try{raw=JSON.parse(values.lines);}catch{invalid("Ungültige Positionen.");}
+      }else{
+        // Compatibility with old clients: preserve totals, not the old inconsistent quantity/price row.
+        raw=[{category:"labor",description:values.description||"Arbeitslohn",quantity:"1",unitPrice:values.laborCost||"0"},{category:"material",description:"Material",quantity:"1",unitPrice:values.partsCost||"0"}];
+      }
+      const totals=calculateDocument(raw,values.discount||"0",values.vatRate??"19");
+      const serviceDate=parseDocumentDate(values.serviceDate,"Leistungsdatum");
+      const validUntil=parseDocumentDate(values.validUntil,type==="Rechnung"?"Zahlungsziel":"Gültig bis");
+      const {laborCost,partsCost,discount,vatRate,total}=totals;
       await db.$transaction(async(tx:any)=>{
         const settings=await tx.companySettings.findFirst();
         if(!settings)invalid("Bitte zuerst Firmeneinstellungen vervollständigen.");
         const currentCustomer=await tx.customer.findUnique({where:{id:customer.id}});
         if(!currentCustomer)invalid("Kunde nicht gefunden.");
-        const snapshot={customer:{name:currentCustomer.name,address:currentCustomer.address,email:currentCustomer.email},company:{companyName:settings.companyName,address:settings.address,phone:settings.phone,email:settings.email,taxNumber:settings.taxNumber}};
+        const snapshot={document:{version:2,serviceDate:serviceDate??null,validUntil:validUntil??null,lines:totals.lines,net:totals.net,tax:totals.tax},customer:{name:currentCustomer.name,address:currentCustomer.address,email:currentCustomer.email},company:{companyName:settings.companyName,address:settings.address,phone:settings.phone,email:settings.email,taxNumber:settings.taxNumber}};
         let number:string;
         const year=new Date().getFullYear();
-        if(values.type==="Angebot")number=`ANG-${year}-${randomUUID().replaceAll("-","").slice(0,12).toUpperCase()}`;
+        if(type==="Angebot")number=`ANG-${year}-${randomUUID().replaceAll("-","").slice(0,12).toUpperCase()}`;
         else {
           const updated=await tx.companySettings.update({where:{id:settings.id},data:{nextInvoiceNumber:{increment:1}}});
           number=`${settings.invoicePrefix}-${year}-${String(updated.nextInvoiceNumber-1).padStart(6,"0")}`;
@@ -183,18 +190,14 @@ export async function POST(request: Request) {
           number,
           snapshot,
           customerId: customer.id,
-          type: values.type || "Rechnung",
+          type,
           laborCost,
           partsCost,
           discount,
           vatRate,
           total,
-          status: values.status || "OFFEN",
-          items: {
-            create: values.description
-              ? [{ description: values.description, quantity: numeric(values.quantity || 1,"Menge"), unitPrice: laborCost || partsCost }]
-              : []
-          }
+          status: "OFFEN",
+          items: {create: totals.lines.map(line=>({description:line.description,quantity:line.quantity,unitPrice:line.unitPrice}))}
         }
       });
       },{isolationLevel:"Serializable"});
