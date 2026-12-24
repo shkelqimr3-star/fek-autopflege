@@ -390,6 +390,7 @@ export async function DELETE(request: Request) {
     }
     if (kind === "appointment") await db.appointment.delete({ where: { id } });
     if (kind === "order") {
+      if(await db.workOrderAcceptance.count({where:{workOrderId:id}})||await db.workOrderPhoto.count({where:{workOrderId:id}}))invalid("Auftrag enthält Fahrzeugdokumentation und kann nicht gelöscht werden.");
       if(await db.workOrderPart.count({where:{workOrderId:id}})||await db.invoice.count({where:{workOrderId:id}}))invalid("Auftrag enthält Materialbuchungen oder Belege und kann nicht gelöscht werden.");
       await db.workOrder.delete({where:{id}});
     }

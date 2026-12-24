@@ -115,6 +115,32 @@ model WorkOrder {
   createdAt          DateTime        @default(now())
   parts              WorkOrderPart[]
   invoice            Invoice?
+  acceptance         WorkOrderAcceptance?
+  documentationPhotos WorkOrderPhoto[]
+}
+
+model WorkOrderAcceptance {
+  workOrderId    String    @id
+  workOrder      WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  notes          String    @default("")
+  signerName     String?
+  signatureData  String?
+  signedAt       DateTime?
+  signedByUserId String?
+  statement      String?
+  updatedAt      DateTime  @updatedAt
+}
+
+model WorkOrderPhoto {
+  id              String    @id
+  workOrderId     String
+  workOrder       WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Restrict)
+  phase           String
+  imageData       String
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+
+  @@index([workOrderId, phase])
 }
 
 model WorkOrderPart {

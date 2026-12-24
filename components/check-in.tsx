@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, ClipboardList, PenLine } from "lucide-react";
 import type { AppData } from "@/lib/workshop-types";
 import { displayPlate, formatDate, formatTime, number } from "@/lib/format";
+import { OrderDocumentation } from "@/components/order-documentation";
 import { workflowLabels } from "@/lib/workshop-workflow";
 type CheckInOrder = { id: string; number: string; vehicleId: string; status: string };
 export function CheckIn({ data, onRefresh, onOpenOrder, onNewOrder, onNewVehicle }: {
@@ -65,7 +66,8 @@ export function CheckIn({ data, onRefresh, onOpenOrder, onNewOrder, onNewVehicle
     <section className="fek-stock-panel grid gap-2"><h2 className="text-xl font-black">Annahmedaten</h2>
       <p className="text-sm">Kunde: {vehicle.customer?.name || "–"}</p><p className="text-sm break-words">FIN: {vehicle.vin || "–"}</p>
       <p className="text-sm">Termin: {appointment ? formatDate(appointment.startsAt)+" · "+formatTime(appointment.startsAt) : "Kein Termin"}</p>
-      <p className="text-sm text-steel">Schadenfotos und Kundenunterschriften werden in diesem Schritt noch nicht gespeichert.</p>
+
     </section>
+    {selected&&<OrderDocumentation key={selected.id} orderId={selected.id} mode="checkin" orderStatus={selected.status}/>}
   </div>;
 }
