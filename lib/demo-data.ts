@@ -2,6 +2,7 @@ import type { AppData } from "@/lib/workshop-types";
 
 export function demoData(): AppData {
   return {
+    invoicingEnabled: false,
     customers: [],
     vehicles: [],
     appointments: [],

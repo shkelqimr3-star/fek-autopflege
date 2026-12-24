@@ -1,5 +1,8 @@
+import { appointmentInputDate } from "@/lib/booking-time";
+import { allocateOrderNumber } from "@/lib/order-number";
+import { invoicingEnabled, invoicingDisabledMessage } from "@/lib/invoicing-availability";
 import { BillingError, calculateDocument, parseDocumentDate } from "@/lib/billing";
-import { appointmentStatuses, validAppointmentRange } from "@/lib/workshop-workflow";
+import { appointmentStatuses } from "@/lib/workshop-workflow";
 import type { Prisma } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { boundedJson, imageData, RequestError } from "@/lib/request-security";
@@ -77,6 +80,7 @@ export async function POST(request: Request) {
   const permission = await requirePermission(kind);
   if (permission.error) return permission.error;
 
+  if(permission.user?.role==="MECHANIC" && (kind==="part" || (kind==="order" && ["BEZAHLT","ABGEHOLT"].includes(values.status))))return NextResponse.json({error:"Keine Berechtigung fuer diese Aktion."},{status:403});
   const db = getDb();
   try {
     if (kind === "customer") {
@@ -118,16 +122,17 @@ export async function POST(request: Request) {
       const customer = await selectedCustomer(db, values);
       const vehicle = await selectedVehicle(db, values, customer.id);
       if (!vehicle) return NextResponse.json({ error: "Bitte zuerst ein Fahrzeug anlegen." }, { status: 400 });
-      const startsAt=new Date(textValue(values.startsAt,"Beginn"));
-      const endsAt=values.endsAt?new Date(values.endsAt):new Date(startsAt.getTime()+60*60*1000);
-      if(!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt<=startsAt)invalid("Ungültiger Terminzeitraum.");
+      const startsAt=appointmentInputDate(textValue(values.startsAt,"Beginn"));
+      if(!startsAt)invalid("Ungültiger Terminbeginn.");
+      const endsAt=values.endsAt?appointmentInputDate(values.endsAt):new Date(startsAt!.getTime()+60*60*1000);
+      if(!endsAt||endsAt<=startsAt!)invalid("Ungültiger Terminzeitraum.");
       if(values.status&&!appointmentStatuses.some(s=>s===values.status))invalid("Ungültiger Terminstatus.");
       await db.appointment.create({
         data: {
           customerId: customer.id,
           vehicleId: vehicle.id,
-          startsAt,
-          endsAt,
+          startsAt:startsAt!,
+          endsAt:endsAt!,
           title: values.title || "Werkstatttermin",
           notes: values.notes || "",
           status: values.status || "ANGEFRAGT"
@@ -136,12 +141,14 @@ export async function POST(request: Request) {
     }
 
     if (kind === "order") {
-      const customer = await selectedCustomer(db, values);
-      const vehicle = await selectedVehicle(db, values, customer.id);
-      if (!vehicle) return NextResponse.json({ error: "Bitte zuerst ein Fahrzeug anlegen." }, { status: 400 });
-      await db.workOrder.create({
+      await db.$transaction(async(tx:Prisma.TransactionClient)=>{
+      const customer = await selectedCustomer(tx, values);
+      const vehicle = await selectedVehicle(tx, values, customer.id);
+      if (!vehicle) invalid("Bitte zuerst ein Fahrzeug anlegen.");
+      if(values.status&&!["GEPLANT","ANGENOMMEN","DIAGNOSE_LAEUFT","WARTET_AUF_TEILE","IN_ARBEIT","FERTIG","BEZAHLT","ABGEHOLT"].includes(values.status))invalid("Ungültiger Auftragsstatus.");
+      await tx.workOrder.create({
         data: {
-          number: values.number || `KA-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`,
+          number: await allocateOrderNumber(tx),
           customerId: customer.id,
           vehicleId: vehicle.id,
           customerComplaint: values.customerComplaint || "Kundenbeanstandung erfassen",
@@ -154,12 +161,14 @@ export async function POST(request: Request) {
           photoAfter: imageData(values.photoAfter)
         }
       });
+      });
     }
 
     if (kind === "invoice") {
       const customer = await selectedCustomer(db, values);
       const type=values.type||"Rechnung";
       if(!["Rechnung","Angebot"].includes(type))invalid("Ungültiger Belegtyp.");
+      if(type==="Rechnung"&&!invoicingEnabled())throw new RequestError(invoicingDisabledMessage,403);
       let raw:unknown;
       if(values.lines!==undefined){
         if(typeof values.lines!=="string"||values.lines.length>40000)invalid("Ungültige Positionen.");
@@ -174,7 +183,9 @@ export async function POST(request: Request) {
       const {laborCost,partsCost,discount,vatRate,total}=totals;
       await db.$transaction(async(tx:any)=>{
         const settings=await tx.companySettings.findFirst();
+        if(type==="Rechnung"&&(!settings?.taxNumber?.trim()||!settings?.address?.trim()||!settings?.companyName?.trim()))invalid("Bitte zuerst Steuernummer/USt-IdNr., Firmenname und Anschrift in den Einstellungen eintragen.");
         if(!settings)invalid("Bitte zuerst Firmeneinstellungen vervollständigen.");
+        if(type==="Rechnung"&&!serviceDate)invalid("Leistungsdatum fehlt.");
         const currentCustomer=await tx.customer.findUnique({where:{id:customer.id}});
         if(!currentCustomer)invalid("Kunde nicht gefunden.");
         const snapshot={document:{version:2,serviceDate:serviceDate??null,validUntil:validUntil??null,lines:totals.lines,net:totals.net,tax:totals.tax},customer:{name:currentCustomer.name,address:currentCustomer.address,email:currentCustomer.email},company:{companyName:settings.companyName,address:settings.address,phone:settings.phone,email:settings.email,taxNumber:settings.taxNumber}};
@@ -254,6 +265,10 @@ export async function PUT(request: Request) {
   const values = (body.values || {}) as Record<string, string>;
   const permission = await requirePermission(kind);
   if (permission.error) return permission.error;
+  if(permission.user?.role==="MECHANIC"){
+    if(kind==="part"&&(values.delta===undefined||Object.keys(values).some(key=>key!=="delta")))return NextResponse.json({error:"Mechaniker dürfen nur den Bestand ändern."},{status:403});
+    if(kind==="order"&&["BEZAHLT","ABGEHOLT"].includes(values.status))return NextResponse.json({error:"Nur Admins dürfen diesen Auftragsstatus setzen."},{status:403});
+  }
   const db = getDb();
   try {
     if (kind === "customer") {
@@ -330,9 +345,10 @@ export async function PUT(request: Request) {
         if(values.title!==undefined)data.title=textValue(values.title,"Terminart");
         if(values.notes!==undefined)data.notes=String(values.notes).trim();
         if(values.startsAt!==undefined||values.endsAt!==undefined){
-          const range=validAppointmentRange(values.startsAt??current!.startsAt.toISOString(),values.endsAt??current!.endsAt.toISOString());
-          if(!range)invalid("Ungültiger Terminzeitraum.");
-          data.startsAt=range!.from;data.endsAt=range!.to;
+          const from=appointmentInputDate(values.startsAt??current!.startsAt.toISOString());
+          const to=appointmentInputDate(values.endsAt??current!.endsAt.toISOString());
+          if(!from||!to||to<=from)invalid("Ungültiger Terminzeitraum.");
+          data.startsAt=from;data.endsAt=to;
         }
         if(!Object.keys(data).length)invalid("Keine Änderungen.");
         await tx.appointment.update({where:{id},data});

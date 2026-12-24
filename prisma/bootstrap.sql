@@ -26,6 +26,7 @@ CREATE TABLE "CompanySettings" (
     "vatRate" DOUBLE PRECISION NOT NULL DEFAULT 19,
     "invoicePrefix" TEXT NOT NULL DEFAULT 'RE',
     "nextInvoiceNumber" INTEGER NOT NULL DEFAULT 1,
+    "nextOrderNumber" INTEGER NOT NULL DEFAULT 1,
     "openingHours" TEXT,
     "weekendAvailability" BOOLEAN NOT NULL DEFAULT true,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -126,6 +127,7 @@ CREATE TABLE "WorkOrderPart" (
 CREATE TABLE "Invoice" (
     "id" TEXT NOT NULL,
     "number" TEXT NOT NULL,
+    "snapshot" JSONB,
     "customerId" TEXT NOT NULL,
     "workOrderId" TEXT,
     "type" TEXT NOT NULL,
@@ -225,6 +227,25 @@ CREATE TABLE "StaffUser" (
     CONSTRAINT "StaffUser_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "AuthSession" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "AuthSession_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "RateLimit" (
+    "key" TEXT NOT NULL,
+    "count" INTEGER NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "RateLimit_pkey" PRIMARY KEY ("key")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "Vehicle_licensePlate_key" ON "Vehicle"("licensePlate");
 
@@ -249,6 +270,15 @@ CREATE UNIQUE INDEX "Inspection_reportNumber_key" ON "Inspection"("reportNumber"
 -- CreateIndex
 CREATE UNIQUE INDEX "StaffUser_email_key" ON "StaffUser"("email");
 
+-- CreateIndex
+CREATE INDEX "AuthSession_userId_idx" ON "AuthSession"("userId");
+
+-- CreateIndex
+CREATE INDEX "AuthSession_expiresAt_idx" ON "AuthSession"("expiresAt");
+
+-- CreateIndex
+CREATE INDEX "RateLimit_expiresAt_idx" ON "RateLimit"("expiresAt");
+
 -- AddForeignKey
 ALTER TABLE "Vehicle" ADD CONSTRAINT "Vehicle_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
@@ -271,7 +301,7 @@ ALTER TABLE "WorkOrderPart" ADD CONSTRAINT "WorkOrderPart_workOrderId_fkey" FORE
 ALTER TABLE "WorkOrderPart" ADD CONSTRAINT "WorkOrderPart_partId_fkey" FOREIGN KEY ("partId") REFERENCES "Part"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Invoice" ADD CONSTRAINT "Invoice_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Invoice" ADD CONSTRAINT "Invoice_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Invoice" ADD CONSTRAINT "Invoice_workOrderId_fkey" FOREIGN KEY ("workOrderId") REFERENCES "WorkOrder"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -291,3 +321,43 @@ ALTER TABLE "Inspection" ADD CONSTRAINT "Inspection_vehicleId_fkey" FOREIGN KEY 
 -- AddForeignKey
 ALTER TABLE "InspectionItem" ADD CONSTRAINT "InspectionItem_inspectionId_fkey" FOREIGN KEY ("inspectionId") REFERENCES "Inspection"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+-- AddForeignKey
+ALTER TABLE "AuthSession" ADD CONSTRAINT "AuthSession_userId_fkey" FOREIGN KEY ("userId") REFERENCES "StaffUser"("id") ON DELETE CASCADE ON UPDATE NO ACTION;
+
+BEGIN;
+
+DROP RULE IF EXISTS invoice_no_delete ON "Invoice";
+DROP RULE IF EXISTS invoice_item_no_delete ON "InvoiceItem";
+
+CREATE FUNCTION reject_beleg_delete() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'Belege dürfen nicht gelöscht werden';
+END;
+$$;
+
+CREATE TRIGGER invoice_no_delete
+BEFORE DELETE ON "Invoice"
+FOR EACH ROW EXECUTE FUNCTION reject_beleg_delete();
+
+CREATE TRIGGER invoice_item_no_delete
+BEFORE DELETE ON "InvoiceItem"
+FOR EACH ROW EXECUTE FUNCTION reject_beleg_delete();
+
+-- Only status may change; compare all other columns null-safely,
+-- including the JSON snapshot, identifiers and work order link.
+CREATE FUNCTION reject_beleg_update() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF (to_jsonb(NEW) - 'status') IS DISTINCT FROM (to_jsonb(OLD) - 'status') THEN
+        RAISE EXCEPTION 'Belege dürfen nicht geändert werden (außer Zahlungsstatus)';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER invoice_only_status_update
+BEFORE UPDATE ON "Invoice"
+FOR EACH ROW EXECUTE FUNCTION reject_beleg_update();
+
+COMMIT;

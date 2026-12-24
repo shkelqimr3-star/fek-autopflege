@@ -34,9 +34,10 @@ test("mechanic receives operational data without invoices, staff, customer conta
  const customer={id:"c",name:"Test",phone:"secret",email:"secret",address:"secret",notes:"secret",gdprConsent:true,whatsapp:"secret",vehicles:[]};
  const empty={findMany:async()=>[]};
  const forbidden={findMany:async()=>{throw new Error("forbidden query");}};
- dbGlobal.fekPrisma={customer:{findMany:async()=>[customer]},vehicle:{findMany:async()=>[{id:"v",customer}]},appointment:empty,workOrder:{findMany:async()=>[{id:"o",status:"GEPLANT",customer,vehicle:{licensePlate:"T-1",brand:"Test",model:"Test"},photoBefore:"secret"}],count:async()=>0},invoice:forbidden,part:empty,reminder:empty,inspection:empty,inspectionPackage:empty,portalRequest:forbidden,staffUser:forbidden,companySettings:{findFirst:async()=>({taxNumber:"secret",logoDataUrl:"secret"})}};
+ dbGlobal.fekPrisma={customer:{findMany:async()=>[customer]},vehicle:{findMany:async()=>[{id:"v",customer}]},appointment:empty,workOrder:{findMany:async()=>[{id:"o",status:"GEPLANT",customer,vehicle:{licensePlate:"T-1",brand:"Test",model:"Test"},photoBefore:"secret"}],count:async()=>0},invoice:forbidden,part:{findMany:async(args:any)=>{assert.equal(args.select.purchasePrice,undefined);return [{id:"p",name:"Test",sku:"T",quantity:1,sellingPrice:20,lowStockAt:1,purchasePrice:10}]}},reminder:empty,inspection:empty,inspectionPackage:empty,portalRequest:forbidden,staffUser:forbidden,companySettings:{findFirst:async()=>({taxNumber:"secret",logoDataUrl:"secret"})}};
  try{
   const d=await loadAppData("MECHANIC");
+  assert.equal(Object.hasOwn(d.parts[0],"purchasePrice"),false);assert.equal(d.parts[0].sellingPrice,20);
   assert.deepEqual(d.invoices,[]);assert.deepEqual(d.staff,[]);assert.equal(d.metrics.monthlyRevenue,0);
   assert.equal(d.customers[0].phone,"");assert.equal(d.vehicles[0].customer?.email,"");assert.equal(d.workOrders[0].photoBefore,"");assert.equal(d.settings.taxNumber,"");
  }finally{delete dbGlobal.fekPrisma;}

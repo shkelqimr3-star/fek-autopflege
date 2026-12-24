@@ -15,7 +15,7 @@ export function PurchasingPlanner({parts,onClose}:{parts:Part[];onClose:()=>void
   // A proposal, not a supplier order; it never changes the inventory.
   const rows=suggestions.map(s=>({...s,orderQty:overrides[s.part.id]??String(s.quantity)}));
   const valid=rows.every(r=>/^\d+$/.test(r.orderQty)&&Number.isSafeInteger(Number(r.orderQty))&&Number(r.orderQty)<=1000000);
-  const total=valid?rows.reduce((sum,r)=>sum+Number(r.orderQty)*r.part.purchasePrice,0):0;
+  const total=valid&&rows.every(r=>r.part.purchasePrice!==undefined)?rows.reduce((sum,r)=>sum+Number(r.orderQty)*(r.part.purchasePrice??0),0):null;
   const exportList=()=>{
     if(!valid)return;
     const rowsToSend=rows.filter(r=>Number(r.orderQty)>0);
@@ -33,7 +33,7 @@ export function PurchasingPlanner({parts,onClose}:{parts:Part[];onClose:()=>void
         <div><p className="text-xs text-steel">Vorschlag</p><strong>{fmt(r.quantity)} Stk.</strong></div>
         <label className="fek-form-label">Bestellmenge<input aria-label={"Bestellmenge "+r.part.name} type="number" min={0} max={1000000} step={1} value={r.orderQty} onChange={e=>setOverrides(o=>({...o,[r.part.id]:e.target.value}))}/></label>
       </div>)}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-steel">Geschätzter Einkaufswert</p><strong className="text-xl">{valid?currency.format(total):"–"}</strong></div><button className="fek-action primary" disabled={!valid||!rows.some(r=>Number(r.orderQty)>0)} onClick={exportList}><Download size={18}/> Bestellliste CSV</button></div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-steel">Geschätzter Einkaufswert</p><strong className="text-xl">{total!==null?currency.format(total):"–"}</strong></div><button className="fek-action primary" disabled={!valid||!rows.some(r=>Number(r.orderQty)>0)} onClick={exportList}><Download size={18}/> Bestellliste CSV</button></div>
       {!valid&&<p role="alert" className="mt-2 text-sm text-red-600">Bitte gültige ganze Mengen eingeben.</p>}
       <p className="mt-3 text-xs text-steel">Zielbestand: mindestens ein Stück, in der Regel doppelter Mindestbestand. Diese Liste löst keine Bestellung oder Lagerbuchung aus.</p>
     </>:<div className="fek-stock-empty"><Package size={32}/><strong>Kein Nachbestellbedarf</strong><p className="text-sm text-steel">Alle erfassten Artikel liegen über ihrem Mindestbestand.</p></div>}

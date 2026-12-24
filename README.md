@@ -4,6 +4,8 @@ Professionelle deutschsprachige Werkstattverwaltung fuer eine kleine KFZ-Werksta
 
 ## Lokal starten
 
+Nur mit einer separaten Testdatenbank. Für die automatisierten Route-Tests Node.js 24 verwenden.
+
 ```bash
 npm install
 npm run db:push
@@ -17,6 +19,10 @@ Unter /admin zeigt WerkstattPlan beim ersten Start eine Admin-Ersteinrichtung mi
 Oeffentliche Terminanfragen sind ohne Login unter `/booking` erreichbar. Neue Anfragen werden als Status `angefragt` gespeichert und erscheinen im Admin-Dashboard unter `Neue Terminanfragen`.
 
 ## Datenbank
+
+**Mos ekzekuto db push --force-reset kundër databazës reale.**
+
+Die lokalen Datenbankbefehle nur gegen eine ausdrücklich dafür vorgesehene Testdatenbank ausführen. Für bestehende Datenbanken und Staging siehe [Datenbankmigrationen](docs/DATABASE.md) und [Staging](docs/STAGING.md).
 
 - Prisma Schema: `prisma/schema.prisma`
 - Initiales SQL-Schema (nur für leere Datenbank): `prisma/bootstrap.sql`

@@ -1,0 +1,1 @@
+ALTER TABLE "CompanySettings" ADD COLUMN "nextOrderNumber" INTEGER NOT NULL DEFAULT 1;

@@ -151,6 +151,7 @@ export type UserRole = "Admin" | "Mechanic" | "Reception";
 export type CreateKind = "customer" | "vehicle" | "appointment" | "order" | "invoice" | "part" | "reminder" | "inspection" | "staff";
 
 export type AppData = {
+  invoicingEnabled: boolean;
   customers: Customer[];
   vehicles: Vehicle[];
   appointments: Appointment[];
