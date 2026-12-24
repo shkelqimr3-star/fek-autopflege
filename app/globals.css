@@ -454,3 +454,8 @@ html{scroll-behavior:smooth}
 .fek-finance-bars>div{height:9px;border-radius:4px;background:#d52b33}
 .fek-finance-bars>div+div{background:#10a36e}
 @media(max-width:420px){.fek-finance-month{grid-template-columns:43px minmax(0,1fr) minmax(80px,auto);gap:6px;font-size:11px}}
+
+/* Keep long labels, flex items and check-in forms inside mobile cards. */
+.fek-stock-panel,.fek-stock-toolbar>div,.fek-workflow-row>div,.fek-due-card,.fek-module-content{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.fek-action{max-width:100%}
+@media(max-width:640px){.fek-stock-toolbar>.fek-action{white-space:normal}.fek-admin-main .fek-form-label input{width:100%}.fek-admin-main .fek-edit-input{max-width:100%}}

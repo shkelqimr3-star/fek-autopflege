@@ -25,3 +25,8 @@ export function whatsappLink(phone: string, message: string) {
   const international=normalized.startsWith("+")?normalized.slice(1):normalized.startsWith("00")?normalized.slice(2):normalized.startsWith("0")?"49"+normalized.slice(1):normalized;
   return `https://wa.me/${international}?text=${encodeURIComponent(message)}`;
 }
+
+/** Internally generated IDs are not actual registration plates. */
+export function displayPlate(value?: string | null) {
+  return !value || value.startsWith("ANFRAGE-") ? "Kennzeichen offen" : value;
+}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { sessionCookie, signSession, verifyPassword, roles } from "@/lib/auth";
+import { sessionCookie, signSession, verifyPassword, roles, revokeSession } from "@/lib/auth";
 import { boundedJson,rateLimit,clientKey,requestError,RequestError } from "@/lib/request-security";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -15,6 +15,10 @@ export async function POST(request:Request){
   const valid=await verifyPassword(b.password,user?.passwordHash||"00000000000000000000000000000000:"+ "0".repeat(128));
   if(!user||!valid||!roles.includes(user.role))return NextResponse.json({error:"E-Mail oder Passwort ist falsch."},{status:401});
   const sessionUser={id:user.id,email:user.email,name:user.name,role:user.role};
-  return NextResponse.json({user:sessionUser},{headers:{"Set-Cookie":sessionCookie(await signSession(sessionUser))}});
+  const token=await signSession(sessionUser);
+  // A login that raced with a password change must not leave a valid session.
+  const latest=await getDb().staffUser.findUnique({where:{id:user.id},select:{passwordHash:true}});
+  if(!latest||latest.passwordHash!==user.passwordHash){await revokeSession(token);return NextResponse.json({error:"Passwort wurde geändert. Bitte erneut anmelden."},{status:401});}
+  return NextResponse.json({user:sessionUser},{headers:{"Set-Cookie":sessionCookie(token)}});
  }catch(e){return requestError(e);}
 }

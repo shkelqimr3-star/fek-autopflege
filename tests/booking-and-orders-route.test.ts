@@ -82,7 +82,7 @@ async function patch(action:string,id="booking-1"){
 test("MECHANIC can change stock but not purchase/selling price, mixed payload or create part; ADMIN can edit",async()=>{
   reset("MECHANIC");
   for(const values of [{purchasePrice:"5"},{sellingPrice:"5"},{delta:"1",sellingPrice:"5"},{name:"changed"}])
-    assert.equal((await records("PUT","part",values as Record<string,string>)).status,403);
+    assert.equal((await records("PUT","part",values as unknown as Record<string,string>)).status,403);
   assert.equal((await records("POST","part",{name:"x"})).status,403);
   assert.equal(state.parts[0].purchasePrice,10);
   assert.equal((await records("PUT","part",{delta:"2"})).status,200);
