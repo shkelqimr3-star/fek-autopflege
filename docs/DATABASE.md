@@ -85,6 +85,8 @@ Blloku i parë duhet të ndryshojë 1 rresht para rollback; të tjerët duhet t�
 
 ## 3. Regjistro migrimet ekzistuese në historikun Prisma
 
+FK `AuthSession_userId_fkey` ruan sjelljen historike `ON DELETE CASCADE ON UPDATE NO ACTION`: skema Prisma dhe bootstrap-i e deklarojnë shprehimisht. Nuk nevojitet ndryshim i FK-së në databazën ekzistuese.
+
 Struktura ruan dy migrimet historike pa ndryshim dhe shton migrimin e trigger-ave dhe sekuencën e urdhrave. Nuk ka migrim fillestar që krijon gjithë tabelat: databaza ekzistuese u inicializua jashtë Prisma Migrate. Për databazë **plotësisht bosh** përdoret `prisma/bootstrap.sql` një herë; pas verifikimit të skemës dhe trigger-ave regjistro të katër migrimet. Mos përdor bootstrap për databazë ekzistuese.
 
 Në një shell të dedikuar, nga checkout-i i këtij branch-i, me Prisma 5 të instaluar:
@@ -106,7 +108,7 @@ npx prisma migrate status --schema prisma/schema.prisma
 unset FEK_DATABASE_URL
 ```
 
-`resolve --applied` shënon historikun; nuk aplikon DDL. Mos shëno migrim të paaplikuar dhe mos përsërit resolve për migrim të regjistruar me sukses. Nëse ka checksum të ndryshëm, migrim të dështuar ose drift (p.sh. FK historik i AuthSession me ON UPDATE NO ACTION në vend të CASCADE të skemës), ndalo dhe kërko rishikim; skedarët e vjetër nuk ndryshohen. Mos përdor `migrate dev` kundër staging me të dhëna ose production.
+`resolve --applied` shënon historikun; nuk aplikon DDL. Mos shëno migrim të paaplikuar dhe mos përsërit resolve për migrim të regjistruar me sukses. Nëse ka checksum të ndryshëm, migrim të dështuar ose drift (p.sh. FK i AuthSession nuk përputhet me ON DELETE CASCADE dhe ON UPDATE NO ACTION), ndalo dhe kërko rishikim; skedarët e vjetër nuk ndryshohen. Mos përdor `migrate dev` kundër staging me të dhëna ose production.
 
 ## 4. Production vetëm pas testimit dhe snapshot-it manual
 
