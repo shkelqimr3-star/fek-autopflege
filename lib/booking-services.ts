@@ -31,3 +31,14 @@ export function isWorkshopService(value: unknown): boolean {
 export function bookingServiceHref(service: string): string {
   return "/booking?service=" + encodeURIComponent(service);
 }
+
+export const MAX_BOOKING_SERVICES = 8;
+export function bookingServiceSelection(values: unknown): string[] | null {
+  if (!Array.isArray(values) || !values.length || values.length > MAX_BOOKING_SERVICES) return null;
+  const normalized = values.map(normalizeBookingService);
+  if (normalized.some(value => !value) || new Set(normalized).size !== normalized.length) return null;
+  return normalized;
+}
+export function bookingServiceLabel(values: string[]): string {
+  return values.join(" · ");
+}

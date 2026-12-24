@@ -36,6 +36,7 @@ import { FinancialReports } from "@/components/financial-reports";
 import type {DocumentKind} from "@/lib/billing";
 import { CustomerFiles } from "@/components/customer-files";
 import { WorkshopCalendar } from "@/components/workshop-calendar";
+import { BookingPhotoArchive } from "@/components/booking-photo-archive";
 import { CheckIn } from "@/components/check-in";
 import { PasswordChange } from "@/components/password-change";
 import { WorkshopOrders } from "@/components/workshop-orders";
@@ -1043,7 +1044,7 @@ function Dashboard({
 
       <OperationsStrip data={data} />
 
-      <BookingRequestsPanel requests={data.bookingRequests} onAction={onBookingAction} />
+      {role === "Admin" && <BookingRequestsPanel requests={data.bookingRequests} onAction={onBookingAction} />}
 
       <div className="grid gap-5 xl:grid-cols-[1.35fr_0.85fr]">
         <Panel title="Heute in der Annahme" action={`${data.todayAppointments.length} Termine`}>
@@ -1214,6 +1215,7 @@ function BookingRequestsPanel({
           })}
         </div>
       )}
+      <BookingPhotoArchive/>
     </Panel>
   );
 }
