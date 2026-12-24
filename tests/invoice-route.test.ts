@@ -37,7 +37,9 @@ const db = {
 mock.module(require.resolve("../lib/db"), { namedExports: { getDb: () => db } });
 mock.module(require.resolve("next/headers"), { namedExports: { cookies: () => ({ get: (name: string) => name === "fek_session" ? { value: token } : undefined }) } });
 
-async function post(input: Record<string, string | undefined>, company: Settings | null = validSettings) {
+async function post(input: Record<string, string | undefined>, company: Settings | null = validSettings, enabled = true) {
+  // Test-process variable only; no .env or deployment settings are read/changed.
+  if(enabled)process.env.FEK_INVOICING_ENABLED="true";else delete process.env.FEK_INVOICING_ENABLED;
   settings = company;
   created = [];
   increments = transactions = 0;
@@ -93,4 +95,17 @@ test("POST valid Rechnung creates a snapshot and increments the invoice sequence
   assert.match(created[0].number, /^RE-\d{4}-000001$/);
   assert.equal(created[0].snapshot.company.taxNumber, "TEST-123");
   assert.equal(created[0].snapshot.document.serviceDate, "2026-12-24");
+});
+
+
+test("POST Rechnung is disabled by default even with complete legal details; Angebot still works", async () => {
+  const blocked = await post({}, validSettings, false);
+  assert.equal(blocked.status, 403);
+  assert.equal(transactions, 0);
+  assert.equal(created.length, 0);
+  assert.equal(increments, 0);
+  const quote = await post({type:"Angebot",serviceDate:""}, {...validSettings,taxNumber:""}, false);
+  assert.equal(quote.status, 200);
+  assert.equal(created.length, 1);
+  assert.equal(created[0].type, "Angebot");
 });

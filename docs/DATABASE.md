@@ -24,6 +24,8 @@ WHERE schemaname='public' AND tablename IN ('Invoice', 'InvoiceItem');
 SELECT tablename, indexname FROM pg_indexes
 WHERE schemaname='public' AND tablename IN ('AuthSession', 'RateLimit');
 SELECT to_regclass('public._prisma_migrations');
+SELECT column_name, data_type, column_default, is_nullable FROM information_schema.columns
+WHERE table_schema='public' AND table_name='CompanySettings' AND column_name='nextOrderNumber';
 ```
 
 Sigurohu që `AuthSession`, `RateLimit`, indekset e tyre, `Invoice.snapshot` dhe FK me `ON DELETE RESTRICT` ekzistojnë. Migrimet historike **nuk janë idempotente**: mos i ekzekuto sërish nëse objektet ekzistojnë. Nëse mungon një pjesë e një migrimi historik, ndalo dhe kontrollo me zhvilluesin, jo me reset.
@@ -33,6 +35,8 @@ Nëse një migrim historik mungon plotësisht, apliko përmbajtjen e tij (vetëm
 - `prisma/migrations/20261223_security/migration.sql`
 
 Në databazën staging me migrimet historike të aplikuara, kopjo të gjithë përmbajtjen e `prisma/migrations/20261224_invoice_triggers/migration.sql` në SQL Editor dhe ekzekutoje një herë. Skedari përfshin transaksionin BEGIN/COMMIT; nëse dështon, mos e shëno si të aplikuar. Nëse trigger-at janë tashmë të instaluar, mos e përsërit pa kontroll.
+
+Pastaj apliko një herë `prisma/migrations/20261224_order_sequence/migration.sql` vetëm nëse `CompanySettings.nextOrderNumber` mungon; verifiko tipin INTEGER, NOT NULL dhe default 1. Kjo nuk ndryshon numrat e urdhrave ekzistues. Kolona e re duhet të ekzistojë **para** publikimit të aplikacionit. Kontrollo gjithashtu, me një SELECT, që nuk ka urdhra të vjetër me formatin e ri gjashtëshifror (nëse ka, ndalo dhe kërko rishikim të sekuencës; mos rishkruaj numrat).
 
 Verifiko:
 
@@ -46,7 +50,7 @@ WHERE trigger_schema='public' AND trigger_name IN
 ORDER BY trigger_name;
 ```
 
-Priten 0 rregulla të vjetra dhe 3 trigger-a BEFORE. Në staging krijo një klient/automjet provë dhe dokument provë përmes aplikacionit. Kontrollo që:
+Priten 0 rregulla të vjetra dhe 3 trigger-a BEFORE. Në staging krijo një klient/automjet provë dhe dokument provë përmes aplikacionit. Për provat Rechnung, aktivizo faturimin vetëm në Preview sipas STAGING.md. Kontrollo që:
 - Rechnung pa Steuernummer/adresë/emër ose pa Leistungsdatum refuzohet, Angebot pa Steuernummer/Leistungsdatum pranohet.
 - Rechnung me të dhënat provë ruhet dhe PDF ka snapshot-in e duhur.
 - Ndryshimi i statusit funksionon. Ndryshimi i fushave të tjera (përfshirë lidhjen me urdhrin e punës), DELETE i faturës dhe DELETE i pozicionit dështojnë.
@@ -81,7 +85,7 @@ Blloku i parë duhet të ndryshojë 1 rresht para rollback; të tjerët duhet t�
 
 ## 3. Regjistro migrimet ekzistuese në historikun Prisma
 
-Struktura ruan dy migrimet historike pa ndryshim dhe shton migrimin e trigger-ave. Nuk ka migrim fillestar që krijon gjithë tabelat: databaza ekzistuese u inicializua jashtë Prisma Migrate. Për databazë **plotësisht bosh** përdoret `prisma/bootstrap.sql` një herë; pas verifikimit të skemës dhe trigger-ave regjistro të tre migrimet. Mos përdor bootstrap për databazë ekzistuese.
+Struktura ruan dy migrimet historike pa ndryshim dhe shton migrimin e trigger-ave dhe sekuencën e urdhrave. Nuk ka migrim fillestar që krijon gjithë tabelat: databaza ekzistuese u inicializua jashtë Prisma Migrate. Për databazë **plotësisht bosh** përdoret `prisma/bootstrap.sql` një herë; pas verifikimit të skemës dhe trigger-ave regjistro të katër migrimet. Mos përdor bootstrap për databazë ekzistuese.
 
 Në një shell të dedikuar, nga checkout-i i këtij branch-i, me Prisma 5 të instaluar:
 ```bash
@@ -97,6 +101,7 @@ Kontrollo hostin që tregon Prisma: duhet të jetë ai i staging. Nëse statusi 
 npx prisma migrate resolve --applied 20261223_invoice_retention --schema prisma/schema.prisma
 npx prisma migrate resolve --applied 20261223_security --schema prisma/schema.prisma
 npx prisma migrate resolve --applied 20261224_invoice_triggers --schema prisma/schema.prisma
+npx prisma migrate resolve --applied 20261224_order_sequence --schema prisma/schema.prisma
 npx prisma migrate status --schema prisma/schema.prisma
 unset FEK_DATABASE_URL
 ```
@@ -107,7 +112,7 @@ unset FEK_DATABASE_URL
 
 1. Pas miratimit, planifiko një dritare mirëmbajtjeje që të mos krijohen/ndryshohen dokumente gjatë migrimit.
 2. Në Neon, krijo një snapshot manual të branch-it production (nëse funksioni është i disponueshëm në planin tënd). Krijo gjithashtu një branch kopje në pikën aktuale, p.sh. `backup-pre-invoice-triggers-20261224`, dhe ruaj një backup të pavarur. Verifiko rikthimin në një branch të veçantë. Nëse snapshot-i nuk është i disponueshëm ose nuk ke backup të verifikuar, **ndalo** dhe vendos strategjinë e rikthimit para migrimit.
-3. Në SQL Editor zgjidh branch-in **production**, kontrollo hostin dhe gjendjen sipas hapit 2; krahaso numrin e rreshtave të faturave dhe pozicioneve para/pas. Apliko vetëm `20261224_invoice_triggers/migration.sql` nëse dy migrimet historike janë tashmë fizikisht të aplikuara dhe trigger-at e rinj jo. Mos zbato bootstrap. Verifiko objektet/numrat me SELECT, jo me faturë provë.
+3. Në SQL Editor zgjidh branch-in **production**, kontrollo hostin dhe gjendjen sipas hapit 2; krahaso numrin e rreshtave të faturave dhe pozicioneve para/pas. Apliko vetëm `20261224_invoice_triggers/migration.sql` dhe `20261224_order_sequence/migration.sql` nëse dy migrimet historike janë tashmë fizikisht të aplikuara dhe objektet e reja mungojnë. Verifiko edhe mungesën e numrave të vjetër me formatin e ri dhe kolonën e re para deploy-it. Mos zbato bootstrap. Verifiko objektet/numrat me SELECT, jo me faturë provë.
 4. Hap shell të ri; për historikun përdor URL-në direkte të production, vetëm pas konfirmimit të hostit. Ekzekuto status dhe vetëm resolve për migrimet fizikisht të aplikuara, por jo të regjistruara:
 
 ```bash
@@ -118,10 +123,11 @@ npx prisma migrate status --schema prisma/schema.prisma
 npx prisma migrate resolve --applied 20261223_invoice_retention --schema prisma/schema.prisma
 npx prisma migrate resolve --applied 20261223_security --schema prisma/schema.prisma
 npx prisma migrate resolve --applied 20261224_invoice_triggers --schema prisma/schema.prisma
+npx prisma migrate resolve --applied 20261224_order_sequence --schema prisma/schema.prisma
 npx prisma migrate status --schema prisma/schema.prisma
 unset FEK_DATABASE_URL
 ```
 
-5. Nëse çdo verifikim kalon, mirato PR-in dhe planifiko publikimin veçmas. Mos krijo fatura provë në production. Nëse ka problem, ndalo dhe përdor planin e rikthimit; mos fshi rreshta dhe mos rikthe snapshot mbi shkrime të reja pa vlerësuar humbjen e të dhënave.
+5. Nëse çdo verifikim kalon, mirato PR-in dhe planifiko publikimin veçmas. Mos krijo fatura provë në production. Mbaj faturimin e çaktivizuar: mos vendos `FEK_INVOICING_ENABLED=true` në Production derisa të ketë miratim të veçantë dhe të dhënat ligjore. Nëse ka problem, ndalo dhe përdor planin e rikthimit; mos fshi rreshta dhe mos rikthe snapshot mbi shkrime të reja pa vlerësuar humbjen e të dhënave.
 
 Burime: [Neon branching](https://neon.com/docs/introduction/branching), [Prisma baselining](https://www.prisma.io/docs/orm/prisma-migrate/workflows/baselining), [Prisma hotfixes](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing).

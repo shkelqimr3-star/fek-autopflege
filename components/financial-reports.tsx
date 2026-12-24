@@ -13,8 +13,8 @@ export function FinancialReports({data}:{data:AppData}){
  const documents=data.invoices.filter(i=>keys.has(berlinMonth(i.issuedAt)));
  const summary=summarizeDocuments(documents),all=summarizeDocuments(data.invoices);
  const max=Math.max(1,...months.map(m=>m.gross));
- const stockValue=data.parts.reduce((n,p)=>n+p.quantity*p.purchasePrice,0);
- const partsMargin=data.parts.reduce((n,p)=>n+(p.sellingPrice-p.purchasePrice)*p.quantity,0);
+ const stockValue=data.parts.reduce((n,p)=>n+p.quantity*(p.purchasePrice??0),0);
+ const partsMargin=data.parts.reduce((n,p)=>n+(p.sellingPrice-(p.purchasePrice??0))*p.quantity,0);
  const used=Object.entries(data.workOrders.flatMap(o=>o.parts).reduce<Record<string,number>>((acc,p)=>{acc[p.name]=(acc[p.name]||0)+p.quantity;return acc},{})).sort((a,b)=>b[1]-a[1]).slice(0,5);
  const customers=new Map<string,{name:string;value:number}>();
  for(const i of documents.filter(isPaid)){const v=customers.get(i.customer.id)||{name:i.customer.name,value:0};v.value+=i.total;customers.set(i.customer.id,v);}

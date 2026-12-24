@@ -26,6 +26,7 @@ CREATE TABLE "CompanySettings" (
     "vatRate" DOUBLE PRECISION NOT NULL DEFAULT 19,
     "invoicePrefix" TEXT NOT NULL DEFAULT 'RE',
     "nextInvoiceNumber" INTEGER NOT NULL DEFAULT 1,
+    "nextOrderNumber" INTEGER NOT NULL DEFAULT 1,
     "openingHours" TEXT,
     "weekendAvailability" BOOLEAN NOT NULL DEFAULT true,
     "updatedAt" TIMESTAMP(3) NOT NULL,

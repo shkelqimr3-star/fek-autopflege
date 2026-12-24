@@ -266,6 +266,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
 
   const handleBookingRequest = async (id: string, action: "confirm" | "reject" | "convert") => {
     setError("");
+    try {
     const response = await fetch("/api/booking/requests", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -277,6 +278,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
       return;
     }
     await refreshData();
+    } catch { setError("Terminanfrage konnte nicht verarbeitet werden. Bitte aktualisieren und erneut versuchen."); }
   };
 
   const lowerQuery = query.toLowerCase();
@@ -486,8 +488,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
             {active === "customers" && <CustomerFiles customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
             {active === "vehicles" && <VehicleFiles initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)}/>}
             {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
-            {active === "orders" && <WorkshopOrders orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
-            {active === "billing" && <BillingWorkspace invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
+            {active === "orders" && <WorkshopOrders canCloseOrder={role==="Admin"} orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
+            {active === "billing" && <BillingWorkspace invoicingEnabled={appData.invoicingEnabled} invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
             {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={() => openCreate("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
             {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}
@@ -943,7 +945,7 @@ function Dashboard({
   setActive: (module: (typeof modules)[number]["id"]) => void;
   orderStatuses: Record<string, string>;
   onStatusChange: (orderId: string, status: string) => void;
-  onBookingAction: (id: string, action: "confirm" | "reject" | "convert") => void;
+  onBookingAction: (id: string, action: "confirm" | "reject" | "convert") => Promise<void>;
 }) {
   const openInvoices = data.invoices.filter((invoice) => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
   const lowStock = data.parts.filter((part) => part.quantity <= part.lowStockAt).length;
@@ -1153,8 +1155,15 @@ function BookingRequestsPanel({
   onAction
 }: {
   requests: BookingRequest[];
-  onAction: (id: string, action: "confirm" | "reject" | "convert") => void;
+  onAction: (id: string, action: "confirm" | "reject" | "convert") => Promise<void>;
 }) {
+  const inFlight=useRef(new Set<string>());
+  const [busyIds,setBusyIds]=useState<string[]>([]);
+  const act=async(id:string,action:"confirm"|"reject"|"convert")=>{
+    if(inFlight.current.has(id))return;
+    inFlight.current.add(id);setBusyIds(Array.from(inFlight.current));
+    try{await onAction(id,action);}finally{inFlight.current.delete(id);setBusyIds(Array.from(inFlight.current));}
+  };
   const openRequests = requests.filter((request) => request.status === "ANGEFRAGT");
   const recentRequests = openRequests.length > 0 ? openRequests : requests.slice(0, 3);
 
@@ -1180,7 +1189,7 @@ function BookingRequestsPanel({
                   </div>
                   <div className="mt-1 text-sm font-semibold text-graphite dark:text-slate-200">{vehicle}</div>
                   <div className="mt-1 text-sm text-steel">
-                    {request.preferredDate ? formatDate(request.preferredDate) : "Wunschtermin offen"}
+                    {request.preferredDate ? new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(request.preferredDate)) : "Wunschtermin offen"}
                     {request.preferredTime ? ` · ${request.preferredTime} Uhr` : ""}
                     {request.mileage ? ` · ${number.format(request.mileage)} km` : ""}
                   </div>
@@ -1198,13 +1207,13 @@ function BookingRequestsPanel({
                   </a>
                   {request.status === "ANGEFRAGT" && (
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <button onClick={() => onAction(request.id, "confirm")} className="touch-button rounded-md bg-ink px-3 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">
+                      <button disabled={busyIds.includes(request.id)} onClick={() => act(request.id, "confirm")} className="touch-button rounded-md bg-ink px-3 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">
                         Bestätigen
                       </button>
-                      <button onClick={() => onAction(request.id, "reject")} className="touch-button rounded-md border border-slate-200 px-3 py-3 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
+                      <button disabled={busyIds.includes(request.id)} onClick={() => act(request.id, "reject")} className="touch-button rounded-md border border-slate-200 px-3 py-3 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
                         Ablehnen
                       </button>
-                      <button onClick={() => onAction(request.id, "convert")} className="touch-button inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 px-3 py-3 text-sm font-black transition hover:border-signal hover:text-signal dark:border-white/10">
+                      <button disabled={busyIds.includes(request.id)} onClick={() => act(request.id, "convert")} className="touch-button inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 px-3 py-3 text-sm font-black transition hover:border-signal hover:text-signal dark:border-white/10">
                         Auftrag
                         <ArrowRight className="h-4 w-4" />
                       </button>

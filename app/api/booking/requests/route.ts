@@ -1,4 +1,7 @@
-import { requestError } from "@/lib/request-security";
+import { boundedJson, requestError, RequestError } from "@/lib/request-security";
+import { allocateOrderNumber } from "@/lib/order-number";
+import { storedBookingDate } from "@/lib/booking-time";
+import type { Prisma } from "@prisma/client";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { COOKIE_NAME, readSession } from "@/lib/auth";
@@ -19,21 +22,21 @@ async function requireAdmin() {
 }
 
 function appointmentTimes(request: any) {
-  const startsAt = request.preferredDate ? new Date(request.preferredDate) : new Date();
-  if (request.preferredTime) {
-    const [hours, minutes] = String(request.preferredTime).split(":").map(Number);
-    if (Number.isFinite(hours)) startsAt.setHours(hours, Number.isFinite(minutes) ? minutes : 0, 0, 0);
-  }
-  return {
-    startsAt,
-    endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000)
-  };
+  const startsAt = storedBookingDate(request.preferredDate, request.preferredTime);
+  if (!startsAt) throw new RequestError("Wunschtermin ist ungültig. Bitte den Kunden kontaktieren.");
+  return { startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000) };
 }
 
 async function createCustomerVehicleAppointment(db: any, request: any, appointmentStatus: string) {
   const contactMatches: Record<string, string>[] = [{ phone: request.phone }];
   if (request.email) contactMatches.push({ email: request.email });
-  let customer = await db.customer.findFirst({ where: { OR: contactMatches } });
+  const matches = await db.customer.findMany({ where: { OR: contactMatches }, take: 2 });
+  if (matches.length > 1) throw new RequestError("Kontaktdaten passen zu mehreren Kunden. Bitte Zuordnung prüfen.", 409);
+  let customer = matches[0];
+  let vehicle = request.licensePlate ? await db.vehicle.findUnique({ where: { licensePlate: request.licensePlate } }) : null;
+  if (vehicle && (!customer || vehicle.customerId !== customer.id)) {
+    throw new RequestError("Kennzeichen gehört zu einem anderen Kunden. Bitte Zuordnung prüfen.", 409);
+  }
   if (!customer) {
     customer = await db.customer.create({
       data: {
@@ -48,14 +51,13 @@ async function createCustomerVehicleAppointment(db: any, request: any, appointme
     });
   }
 
-  let vehicle = request.licensePlate ? await db.vehicle.findUnique({ where: { licensePlate: request.licensePlate } }) : null;
   if (!vehicle) {
     vehicle = await db.vehicle.create({
       data: {
         customerId: customer.id,
         brand: request.vehicleBrand,
         model: request.vehicleModel,
-        licensePlate: request.licensePlate || `ANFRAGE-${Date.now().toString().slice(-6)}`,
+        licensePlate: request.licensePlate || `ANFRAGE-${request.id}`,
         vin: "",
         mileage: Number(request.mileage || 0),
         engine: "",
@@ -65,8 +67,6 @@ async function createCustomerVehicleAppointment(db: any, request: any, appointme
         notes: request.message || ""
       }
     });
-  } else if (vehicle.customerId !== customer.id) {
-    customer = (await db.customer.findUnique({ where: { id: vehicle.customerId } })) || customer;
   }
   const { startsAt, endsAt } = appointmentTimes(request);
   const appointment = await db.appointment.create({
@@ -84,54 +84,56 @@ async function createCustomerVehicleAppointment(db: any, request: any, appointme
 }
 
 export async function PATCH(request: Request) {
-  const permission = await requireAdmin();
-  if (permission.error) return permission.error;
-
-  const body = await request.json();
-  const id = String(body.id || "");
-  const action = String(body.action || "");
-  if (!id || !["confirm", "reject", "convert"].includes(action)) {
-    return NextResponse.json({ error: "Ungueltige Aktion." }, { status: 400 });
-  }
-
-  const db = getDb();
   try {
-    const bookingRequest = await db.portalRequest.findUnique({ where: { id } });
-    if (!bookingRequest) {
-      return NextResponse.json({ error: "Terminanfrage nicht gefunden." }, { status: 404 });
-    }
-    if (bookingRequest.status !== "ANGEFRAGT") {
-      return NextResponse.json({ error: "Terminanfrage wurde bereits bearbeitet." }, { status: 409 });
+    const permission = await requireAdmin();
+    if (permission.error) return permission.error;
+
+    const body = await boundedJson(request, 4096);
+    const { id, action } = body;
+    if (typeof id !== "string" || !id.trim() || id.length > 128 ||
+        typeof action !== "string" || !["confirm", "reject", "convert"].includes(action)) {
+      throw new RequestError("Ungültige Aktion.");
     }
 
-    if (action === "reject") {
-      await db.portalRequest.update({ where: { id }, data: { status: "ABGELEHNT" } });
-      return NextResponse.json({ ok: true });
-    }
-
-    if (action === "confirm") {
-      await createCustomerVehicleAppointment(db, bookingRequest, "BESTAETIGT");
-      await db.portalRequest.update({ where: { id }, data: { status: "BESTAETIGT" } });
-      return NextResponse.json({ ok: true });
-    }
-
-    const { customer, vehicle } = await createCustomerVehicleAppointment(db, bookingRequest, "BESTAETIGT");
-    await db.workOrder.create({
-      data: {
-        number: `KA-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`,
-        customerId: customer.id,
-        vehicleId: vehicle.id,
-        customerComplaint: [bookingRequest.serviceType, bookingRequest.message].filter(Boolean).join(" - ") || "Terminanfrage",
-        diagnosis: "",
-        workPerformed: "",
-        laborHours: 0,
-        mechanicNotes: "Aus oeffentlicher Terminanfrage erstellt.",
-        status: "GEPLANT",
-        photoBefore: "",
-        photoAfter: ""
+    const db = getDb();
+    await db.$transaction(async (tx: Prisma.TransactionClient) => {
+      // Claim the still-pending row before any side effects. PostgreSQL
+      // rechecks the predicate after waiting for a competing row lock.
+      const status = action === "reject" ? "ABGELEHNT" : action === "confirm" ? "BESTAETIGT" : "KONVERTIERT";
+      const claimed = await tx.portalRequest.updateMany({
+        where: { id, status: "ANGEFRAGT" }, data: { status }
+      });
+      if (claimed.count !== 1) {
+        const exists = await tx.portalRequest.findUnique({ where: { id }, select: { id: true } });
+        throw new RequestError(exists ? "Terminanfrage wurde bereits bearbeitet." : "Terminanfrage nicht gefunden.", exists ? 409 : 404);
       }
-    });
-    await db.portalRequest.update({ where: { id }, data: { status: "KONVERTIERT" } });
+      if (action === "reject") return;
+
+      const bookingRequest = await tx.portalRequest.findUniqueOrThrow({ where: { id } });
+      const { customer, vehicle } = await createCustomerVehicleAppointment(tx, bookingRequest, "BESTAETIGT");
+      if (action === "convert") {
+        await tx.workOrder.create({
+          data: {
+            number: await allocateOrderNumber(tx),
+            customerId: customer.id,
+            vehicleId: vehicle.id,
+            customerComplaint: [bookingRequest.serviceType, bookingRequest.message].filter(Boolean).join(" - ") || "Terminanfrage",
+            diagnosis: "",
+            workPerformed: "",
+            laborHours: 0,
+            mechanicNotes: "Aus oeffentlicher Terminanfrage erstellt.",
+            status: "GEPLANT",
+            photoBefore: "",
+            photoAfter: ""
+          }
+        });
+      }
+    }, { isolationLevel: "ReadCommitted" });
     return NextResponse.json({ ok: true });
-  } catch(e) { return requestError(e); }
+  } catch(e) {
+    if ((e as {code?:string})?.code === "P2002" || (e as {code?:string})?.code === "P2034") {
+      return requestError(new RequestError("Gleichzeitige Änderung. Bitte aktualisieren und erneut versuchen.", 409));
+    }
+    return requestError(e);
+  }
 }

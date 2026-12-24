@@ -1,3 +1,4 @@
+import { berlinBookingDate } from "@/lib/booking-time";
 import { boundedJson, rateLimit, clientKey, requestError, RequestError } from "@/lib/request-security";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
@@ -25,13 +26,6 @@ const serviceTypes = new Set([
   "Sonstiges"
 ]);
 
-function asPreferredDate(date?: string, time?: string) {
-  if (!date) return null;
-  const value = `${date}T${time || "09:00"}`;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
 export async function POST(request: Request) {
   try {
   await rateLimit("booking:"+clientKey(request),8,900);
@@ -39,7 +33,9 @@ export async function POST(request: Request) {
   const limits:Record<string,number>={customerName:120,phone:40,whatsapp:40,email:254,vehicleBrand:80,vehicleModel:80,licensePlate:20,serviceType:80,preferredDate:10,preferredTime:5,message:2000};
   for(const [key,max] of Object.entries(limits))if(body[key]!==undefined&&(typeof body[key]!=="string"||body[key].length>max))throw new RequestError("Ungültiges Feld: "+key);
   if(!/^[+0-9 ()/-]{6,40}$/.test(body.phone||"") || (body.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)))throw new RequestError("Ungültige Kontaktdaten.");
-  if(!serviceTypes.has(body.serviceType)||!/^\d{4}-\d{2}-\d{2}$/.test(body.preferredDate||"")||!/^([01]\d|2[0-3]):[0-5]\d$/.test(body.preferredTime||"")||!asPreferredDate(body.preferredDate,body.preferredTime))throw new RequestError("Ungültiger Termin oder Service.");
+  const preferredDate=berlinBookingDate(body.preferredDate||"",body.preferredTime||"");
+  if(!serviceTypes.has(body.serviceType)||!preferredDate)throw new RequestError("Ungültiger Termin oder Service. Bitte eine eindeutige Uhrzeit wählen.");
+  if(preferredDate.getTime()<=Date.now())throw new RequestError("Bitte einen Termin in der Zukunft wählen.");
   if(!Number.isSafeInteger(Number(body.mileage||0))||Number(body.mileage||0)<0||Number(body.mileage||0)>2000000)throw new RequestError("Ungültiger Kilometerstand.");
   if(body.photos?.length)throw new RequestError("Fotos werden nicht über öffentliche Formulare angenommen.");
 
@@ -60,7 +56,7 @@ export async function POST(request: Request) {
         phone: String(body.phone || "").trim(),
         whatsapp: String(body.whatsapp || body.phone || "").trim(),
         email: String(body.email || "").trim(),
-        preferredDate: asPreferredDate(body.preferredDate, body.preferredTime),
+        preferredDate,
         preferredTime: String(body.preferredTime || "").trim(),
         serviceType,
         message: String(body.message || "").trim(),

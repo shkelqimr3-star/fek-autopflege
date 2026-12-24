@@ -35,6 +35,7 @@ model CompanySettings {
   vatRate             Float    @default(19)
   invoicePrefix       String   @default("RE")
   nextInvoiceNumber   Int      @default(1)
+  nextOrderNumber     Int      @default(1)
   openingHours        String?
   weekendAvailability Boolean  @default(true)
   updatedAt           DateTime @updatedAt

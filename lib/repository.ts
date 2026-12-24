@@ -1,4 +1,6 @@
-import { addDays, endOfMonth, startOfDay, startOfMonth } from "date-fns";
+import { invoicingEnabled } from "@/lib/invoicing-availability";
+import { storedBookingDate, berlinDayBounds } from "@/lib/booking-time";
+import { endOfMonth, startOfMonth } from "date-fns";
 import { getDb } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth";
 import type { AppData } from "@/lib/workshop-types";
@@ -8,8 +10,7 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
   const workOrderFields={id:true,number:true,customerId:true,vehicleId:true,customerComplaint:true,diagnosis:true,workPerformed:true,laborHours:true,mechanicNotes:true,status:true,completedAt:true,createdAt:true};
   const invoiceFields={id:true,number:true,customerId:true,workOrderId:true,type:true,laborCost:true,partsCost:true,discount:true,vatRate:true,total:true,status:true,issuedAt:true};
   const bookingFields={id:true,customerName:true,phone:true,whatsapp:true,email:true,preferredDate:true,preferredTime:true,serviceType:true,message:true,gdprConsent:true,vehicleBrand:true,vehicleModel:true,licensePlate:true,mileage:true,status:true,createdAt:true};
-    const todayStart = startOfDay(new Date());
-    const todayEnd = addDays(todayStart, 1);
+    const {start:todayStart,end:todayEnd}=berlinDayBounds(new Date());
     const monthStart = startOfMonth(new Date());
     const monthEnd = endOfMonth(new Date());
 
@@ -36,11 +37,11 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
       prisma.appointment.findMany({ where: { startsAt: { gte: todayStart, lt: todayEnd } }, include: { customer: true, vehicle: true }, orderBy: { startsAt: "asc" } }),
       reception ? Promise.resolve([]) : prisma.workOrder.findMany({ select: {...workOrderFields,customer:true,vehicle:true,parts:true,invoice:{select:{id:true}}}, orderBy: { createdAt: "desc" } }),
       mechanic ? Promise.resolve([]) : prisma.invoice.findMany({ select: {...invoiceFields,customer:true,items:true,workOrder:{select:workOrderFields}}, orderBy: { issuedAt: "desc" } }),
-      reception ? Promise.resolve([]) : prisma.part.findMany({ orderBy: { name: "asc" } }),
+      reception ? Promise.resolve([]) : prisma.part.findMany({ orderBy: { name: "asc" }, ...(mechanic?{select:{id:true,name:true,sku:true,quantity:true,sellingPrice:true,lowStockAt:true}}:{}) }),
       prisma.reminder.findMany({ include: { vehicle: { include: { customer: true } } }, orderBy: { dueAt: "asc" } }),
       reception ? Promise.resolve([]) : prisma.inspection.findMany({ select: {id:true,packageId:true,vehicleId:true,reportNumber:true,notes:true,recommendation:true,estimatedCost:true,createdAt:true,package:true,vehicle:{include:{customer:true}},items:true}, orderBy: { createdAt: "desc" } }),
       reception ? Promise.resolve([]) : prisma.inspectionPackage.findMany({ orderBy: { basePrice: "asc" } }),
-      admin ? prisma.portalRequest.findMany({ select:bookingFields,orderBy: { createdAt: "desc" }, take: 50 }) : Promise.resolve([]),
+      admin ? Promise.all([prisma.portalRequest.findMany({ where:{status:"ANGEFRAGT"},select:bookingFields,orderBy:{createdAt:"desc"} }),prisma.portalRequest.findMany({where:{status:{not:"ANGEFRAGT"}},select:bookingFields,orderBy:{createdAt:"desc"},take:3})]).then(([pending,recent])=>[...pending,...recent]) : Promise.resolve([]),
       admin ? prisma.staffUser.findMany({ select: { id: true, name: true, email: true, role: true }, orderBy: { role: "asc" } }) : Promise.resolve([]),
       prisma.companySettings.findFirst({select:{id:true,companyName:true,address:true,phone:true,email:true,website:true,taxNumber:true,vatRate:true,invoicePrefix:true,nextInvoiceNumber:true,openingHours:true,weekendAvailability:true,updatedAt:true}}),
       prisma.workOrder.count({ where: { completedAt: { gte: todayStart, lt: todayEnd } } }),
@@ -54,6 +55,7 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
 
     const redact=(key:string,value:any)=>{
       if(["photoBefore","photoAfter","photos","logoDataUrl","snapshot"].includes(key))return "";
+      if(mechanic && key==="purchasePrice")return undefined;
       if(mechanic && ["phone","whatsapp","email","address","gdprConsent","taxNumber"].includes(key))return "";
       if(mechanic && value && typeof value==="object" && "gdprConsent" in value && "phone" in value) return {id:value.id,name:value.name,phone:"",whatsapp:"",email:"",address:"",notes:"",gdprConsent:false,vehicles:value.vehicles};
       if(!admin && key==="taxNumber")return "";
@@ -71,8 +73,9 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
         reminders,
         inspections,
         packages,
-        bookingRequests,
+        bookingRequests: bookingRequests.map((r:any)=>({...r,preferredDate:storedBookingDate(r.preferredDate,r.preferredTime)?.toISOString()??null})),
         staff,
+        invoicingEnabled: invoicingEnabled(),
         settings: settings ?? {
           companyName: "F.E.K Autopflege",
           logoDataUrl: "",
