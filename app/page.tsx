@@ -1,6 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, Sparkles, ShieldCheck, Wrench, MapPin, Phone, Mail, MessageCircle, CalendarDays, LayoutGrid, ClipboardCheck, CheckCircle2 } from "lucide-react";
+import { FileText } from "lucide-react";
+import { QUOTE_HREF } from "@/lib/online-request";
+import { PolishComparison } from "@/components/polish-comparison";
 import { WorkshopServiceIcon } from "@/components/workshop-service-icon";
 import { HomeMotion } from "@/components/home-motion";
 import styles from "./home.module.css";
@@ -33,7 +36,7 @@ export default function Home() {
         <div className={styles.headerInner}>
           <Wordmark/>
           <nav aria-label="Hauptnavigation" className={styles.desktopNav}>
-            <a href="#leistungen">Leistungen</a><a href="#ablauf">Ablauf</a><a href="#kontakt">Kontakt</a>
+            <a href="#leistungen">Leistungen</a><a href="#vorher-nachher">Vorher / Nachher</a><a href="#ablauf">Ablauf</a><a href="#kontakt">Kontakt</a>
           </nav>
           <a className={styles.headerCall} href={phone}><Phone size={17} aria-hidden="true"/><span>Anrufen</span></a>
         </div>
@@ -52,6 +55,7 @@ export default function Home() {
             <Link href="/booking" className={styles.primary}>Termin anfragen <ArrowUpRight size={20}/></Link>
             <a href={whatsapp} className={styles.secondary}><MessageCircle size={19}/> WhatsApp</a>
           </div>
+          <Link href={QUOTE_HREF} className={styles.heroQuote}><FileText size={17}/> Kostenvoranschlag anfragen <ArrowRight size={16}/></Link>
           <p className={styles.heroNote}><CheckCircle2 size={15}/> Unverbindlich anfragen · Termine nach Absprache</p>
         </div>
         <div className={styles.heroBottom}><a href="#leistungen" className={styles.discover}><ArrowDown size={16}/> Leistungen entdecken</a><span>Symbolbild</span></div>
@@ -83,6 +87,31 @@ export default function Home() {
         </div>
       </section>
 
+      <section id="vorher-nachher" className={styles.comparisonSection}>
+        <div className={styles.wrap}>
+          <div className={styles.comparisonLayout}>
+            <div className={styles.comparisonCopy} data-home-reveal>
+              <p className={styles.eyebrow}>Vorher &amp; Nachher</p>
+              <h2>Glanz, den man <em>sieht.</em></h2>
+              <p>Feine Waschkratzer und matte Stellen können den Lack stumpf wirken lassen. Eine geeignete Politur kann den Glanz verbessern – abhängig vom Zustand Ihres Fahrzeugs.</p>
+              <ul><li><CheckCircle2 size={18}/> Weniger sichtbare feine Kratzer</li><li><CheckCircle2 size={18}/> Klarere Reflexionen und mehr Glanz</li></ul>
+              <Link href={QUOTE_HREF+"&service=Fahrzeugpolitur"} className={styles.primary}>Politur anfragen <ArrowUpRight size={19}/></Link>
+            </div>
+            <PolishComparison/>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.quoteSection}>
+        <div className={styles.wrap}>
+          <div className={styles.quoteBanner}>
+            <div className={styles.quoteSymbol}><FileText size={31} strokeWidth={1.6}/></div>
+            <div><h2>Was kostet mein Service?</h2><p>Leistung auswählen, Fahrzeugdaten und optional Fotos senden. Wir melden uns mit einer persönlichen Einschätzung. Kein Termin erforderlich.</p></div>
+            <Link href={QUOTE_HREF} className={styles.primary}>Kostenvoranschlag anfragen <ArrowRight size={18}/></Link>
+          </div>
+        </div>
+      </section>
+
       <section id="ablauf" className={styles.process}>
         <div className={styles.wrap}>
           <div className={styles.processHead} data-home-reveal><p className={styles.eyebrow}>So geht’s</p><h2>Ihr Termin in drei Schritten.</h2></div>
@@ -104,6 +133,7 @@ export default function Home() {
           </div>
           <div className={styles.contactActions}>
             <p>Fragen zum Service oder direkt einen Termin vereinbaren?</p>
+            <Link href={QUOTE_HREF} className={styles.secondary}><FileText size={20}/> Kostenvoranschlag</Link>
             <Link href="/booking" className={styles.primary}><CalendarDays size={20}/> Termin anfragen <ArrowUpRight size={19}/></Link>
             <a href={whatsapp} className={styles.secondary}><MessageCircle size={20}/> WhatsApp schreiben</a>
             <a href={map} target="_blank" rel="noopener noreferrer" className={styles.secondary}><MapPin size={20}/> Route planen</a>

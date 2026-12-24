@@ -9,7 +9,8 @@ const payload = Buffer.from(JSON.stringify({sid:"b".repeat(43),exp:Date.now()+60
 const token = payload+"."+createHmac("sha256",secret).update(payload).digest("base64url");
 type Role="ADMIN"|"MECHANIC"|"RECEPTION";
 let role:Role="ADMIN";
-const requestFixture={id:"booking-1",status:"ANGEFRAGT",customerName:"Test",phone:"0123456789",email:"test@example.invalid",vehicleBrand:"VW",vehicleModel:"Golf",licensePlate:"TEST-1",mileage:100,serviceType:"KFZ-Service",preferredDate:new Date("2031-01-15T12:00:00Z"),preferredTime:"12:00",gdprConsent:true,message:"Test"};
+let authenticated=true;
+const requestFixture={id:"booking-1",status:"ANGEFRAGT",customerName:"Test",phone:"0123456789",email:"test@example.invalid",vehicleBrand:"VW",vehicleModel:"Golf",licensePlate:"TEST-1",mileage:100,serviceType:"KFZ-Service",preferredDate:new Date("2031-01-15T12:00:00Z"),preferredTime:"12:00",gdprConsent:true,message:"Test",photos:"[]"};
 const customerFixture={id:"customer-1",phone:requestFixture.phone,email:requestFixture.email};
 const vehicleFixture={id:"vehicle-1",customerId:customerFixture.id,licensePlate:requestFixture.licensePlate};
 function initialState(){
@@ -17,7 +18,7 @@ function initialState(){
 }
 let state=initialState();
 let transactionCount=0;
-function reset(nextRole:Role="ADMIN"){state=initialState();role=nextRole;transactionCount=0;}
+function reset(nextRole:Role="ADMIN"){state=initialState();role=nextRole;transactionCount=0;authenticated=true;}
 const tx = {
   customer:{
     findUnique:async({where}:any)=>state.customers.find(c=>c.id===where.id)||null,
@@ -34,11 +35,13 @@ const tx = {
   },
   portalRequest:{
     updateMany:async({where,data}:any)=>{
-      assert.equal(where.status,"ANGEFRAGT");
+      if(where.status===undefined && data.photos!==undefined){if(state.booking.id!==where.id)return {count:0};state.booking.photos=data.photos;return {count:1};}
+      assert.ok(["ANGEFRAGT","ANGEBOT_ANGEFRAGT"].includes(where.status));
       if(state.booking.id!==where.id||state.booking.status!==where.status)return {count:0};
       state.booking.status=data.status;return {count:1};
     },
     findUnique:async({where}:any)=>state.booking.id===where.id?state.booking:null,
+    findMany:async()=>state.booking.photos!=="[]" ? [{id:state.booking.id,customerName:state.booking.customerName,vehicleBrand:state.booking.vehicleBrand,vehicleModel:state.booking.vehicleModel,serviceType:state.booking.serviceType,status:state.booking.status,createdAt:new Date()}]:[],
     findUniqueOrThrow:async({where}:any)=>{assert.equal(where.id,state.booking.id);return state.booking;},
     create:async({data}:any)=>{state.publicRequests.push(data);return {id:"new-booking"};}
   },
@@ -69,7 +72,7 @@ const db={
   }
 };
 mock.module(require.resolve("../lib/db"),{namedExports:{getDb:()=>db}});
-mock.module(require.resolve("next/headers"),{namedExports:{cookies:()=>({get:()=>({value:token})})}});
+mock.module(require.resolve("next/headers"),{namedExports:{cookies:()=>({get:()=>authenticated?({value:token}):undefined})}});
 const request=(method:string,path:string,body:unknown)=>new Request("http://localhost"+path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
 async function records(method:"POST"|"PUT",kind:string,values:Record<string,string>){
   const handlers=await import("../app/api/records/route");
@@ -169,7 +172,7 @@ test("Berlin booking conversion handles winter, summer, midnight, DST and invali
 test("public POST stores UTC instant for Germany and rejects nonexistent, invalid or past date",async()=>{
   reset();
   const {POST}=await import("../app/api/booking/request/route");
-  const values={...requestFixture,preferredDate:"2031-07-15",preferredTime:"12:00"};
+  const values={...requestFixture,preferredDate:"2031-07-15",preferredTime:"12:00",photos:[]};
   const post=(overrides:Record<string,string>)=>POST(request("POST","/api/booking/request",{...values,...overrides}));
   assert.equal((await post({})).status,200);
   assert.equal(state.publicRequests[0].preferredDate.toISOString(),"2031-07-15T10:00:00.000Z");
@@ -197,7 +200,7 @@ test("every advertised workshop service is accepted and stored verbatim; unknown
   reset();
   const {POST}=await import("../app/api/booking/request/route");
   const {workshopServices, normalizeBookingService, bookingServiceHref}=await import("../lib/booking-services");
-  const values={...requestFixture,preferredDate:"2031-07-15",preferredTime:"12:00"};
+  const values={...requestFixture,preferredDate:"2031-07-15",preferredTime:"12:00",photos:[]};
   const post=(serviceType:string)=>POST(request("POST","/api/booking/request",{...values,serviceType}));
   assert.equal(new Set(workshopServices).size,workshopServices.length);
   for(const service of workshopServices){
@@ -215,4 +218,95 @@ test("specific workshop service remains the appointment title and work order com
   assert.equal((await patch("convert")).status,200);
   assert.equal(state.appointments[0].title,"Steuerkettenwechsel");
   assert.equal(state.orders[0].customerComplaint,"Steuerkettenwechsel - Test");
+});
+
+
+const photo="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDjaKKK6jlP/9k=";
+test("multiple service selections and valid photos are persisted together without a schema migration",async()=>{
+  reset();
+  const {POST}=await import("../app/api/booking/request/route");
+  const values={...requestFixture,preferredDate:"2031-07-15",preferredTime:"12:00",services:["Ölwechsel","Radlager","Fahrzeugpolitur"],photos:[photo]};
+  assert.equal((await POST(request("POST","/api/booking/request",values))).status,200);
+  const stored=state.publicRequests[0];
+  assert.equal(stored.serviceType,"Ölwechsel · Radlager · Fahrzeugpolitur");
+  assert.equal(JSON.parse(stored.photos).length,1);
+  state.booking={...state.booking,...stored};
+  assert.equal((await patch("convert")).status,200);
+  assert.equal(state.appointments[0].title,stored.serviceType);
+  assert.ok(state.orders[0].customerComplaint.startsWith(stored.serviceType));
+  assert.equal(state.booking.photos,stored.photos);
+});
+test("public booking rejects invalid selection and unsafe or oversized photo payloads",async()=>{
+  reset();
+  const {POST}=await import("../app/api/booking/request/route");
+  const values={...requestFixture,preferredDate:"2031-07-15",preferredTime:"12:00",services:["Bremsen"],photos:[]};
+  const post=(overrides:Record<string,unknown>)=>POST(request("POST","/api/booking/request",{...values,...overrides}));
+  for(const services of [[],["Unknown"],["Ölwechsel","Ölservice"],Array(9).fill("Bremsen"),"Bremsen"])assert.equal((await post({services})).status,400);
+  for(const photos of ["https://example.invalid/a.jpg",["data:image/svg+xml;base64,YQ=="],["data:image/jpeg;base64,/9j/2Q=="],[photo,photo,photo,photo]])assert.equal((await post({photos})).status,400);
+  assert.equal((await post({photos:["data:image/jpeg;base64,"+"a".repeat(300000)]})).status,413);
+  assert.equal((await post({photos:["a".repeat(760000)]})).status,413);
+  assert.equal(state.publicRequests.length,0);
+});
+test("JPEG validation strips APP and comment metadata, rejects oversized dimensions and trailing bytes",async()=>{
+  const {cleanBookingPhoto}=await import("../lib/booking-photo-validation");
+  const data=Buffer.from(photo.split(",")[1],"base64");
+  const secret=Buffer.from("GPS TEST METADATA");
+  const segment=Buffer.concat([Buffer.from([0xff,0xe1,0,secret.length+2]),secret]);
+  const withMeta=Buffer.concat([data.subarray(0,2),segment,data.subarray(2)]);
+  const clean=cleanBookingPhoto("data:image/jpeg;base64,"+withMeta.toString("base64"));
+  assert.equal(Buffer.from(clean.split(",")[1],"base64").includes(secret),false);
+  assert.equal(cleanBookingPhoto(clean),clean);
+  const big=Buffer.from(data),sof=big.indexOf(Buffer.from([0xff,0xc0]));
+  assert.ok(sof>=0);big.writeUInt16BE(2000,sof+5);
+  assert.throws(()=>cleanBookingPhoto("data:image/jpeg;base64,"+big.toString("base64")));
+  assert.throws(()=>cleanBookingPhoto("data:image/jpeg;base64,"+Buffer.concat([data,Buffer.from("html")]).toString("base64")));
+});
+test("customer photo archive is admin-only, returns private JPEG bytes and supports deletion",async()=>{
+  reset();
+  const {GET,DELETE}=await import("../app/api/booking/photos/route");
+  const {cleanBookingPhoto}=await import("../lib/booking-photo-validation");
+  state.booking.photos=JSON.stringify([cleanBookingPhoto(photo)]);
+  const get=(query:string)=>GET(new Request("http://localhost/api/booking/photos"+query));
+  const del=()=>DELETE(request("DELETE","/api/booking/photos",{id:"booking-1"}));
+  authenticated=false;assert.equal((await get("?id=booking-1&index=0")).status,401);
+  authenticated=true;role="MECHANIC";assert.equal((await get("")).status,403);assert.equal((await del()).status,403);
+  role="RECEPTION";assert.equal((await get("?id=booking-1")).status,403);
+  role="ADMIN";const list=await get("");const listBody=await list.json();assert.equal(listBody.requests.length,1);assert.equal(Object.hasOwn(listBody.requests[0],"photos"),false);
+  assert.deepEqual(await (await get("?id=booking-1")).json(),{count:1});
+  const image=await get("?id=booking-1&index=0");assert.equal(image.status,200);assert.equal(image.headers.get("content-type"),"image/jpeg");assert.equal(image.headers.get("cache-control"),"private, no-store");assert.equal(image.headers.get("x-content-type-options"),"nosniff");
+  assert.equal((await get("?id=booking-1&index=1")).status,404);
+  assert.equal((await del()).status,200);assert.equal(state.booking.photos,"[]");assert.equal((await get("?id=booking-1&index=0")).status,404);
+});
+
+test("quote requests save without an appointment and validate description and mode", async()=>{
+  reset();
+  const {POST}=await import("../app/api/booking/request/route");
+  const values={...requestFixture,kind:"quote",preferredDate:"",preferredTime:"",services:["Ölwechsel","Radlager"],message:"Ölwechsel und Geräusch am Rad",photos:[photo]};
+  const post=(overrides:Record<string,unknown>)=>POST(request("POST","/api/booking/request",{...values,...overrides}));
+  assert.equal((await post({})).status,200);
+  const stored=state.publicRequests[0];
+  assert.equal(stored.status,"ANGEBOT_ANGEFRAGT");
+  assert.equal(stored.preferredDate,null);
+  assert.equal(stored.preferredTime,null);
+  assert.equal(stored.serviceType,"Ölwechsel · Radlager");
+  assert.equal(JSON.parse(stored.photos).length,1);
+  assert.equal((await post({message:" "})).status,400);
+  assert.equal((await post({kind:"other"})).status,400);
+  assert.equal((await post({preferredDate:"2031-07-15",preferredTime:"12:00"})).status,400);
+  assert.equal((await post({kind:"appointment"})).status,400);
+  assert.equal(state.publicRequests.length,1);
+});
+test("quote admin transitions cannot create appointments or orders or modify appointment requests",async()=>{
+  reset();state.booking.status="ANGEBOT_ANGEFRAGT";
+  assert.equal((await patch("confirm")).status,409);
+  assert.equal((await patch("convert")).status,409);
+  assert.equal((await patch("reject")).status,409);
+  role="MECHANIC";assert.equal((await patch("quote-done")).status,403);
+  role="ADMIN";assert.equal((await patch("quote-done")).status,200);
+  assert.equal(state.booking.status,"ANGEBOT_BEARBEITET");
+  assert.equal((await patch("quote-reject")).status,409);
+  assert.deepEqual([state.appointments.length,state.orders.length],[0,0]);
+  reset();assert.equal((await patch("quote-done")).status,409);
+  state.booking.status="ANGEBOT_ANGEFRAGT";assert.equal((await patch("quote-reject")).status,200);
+  assert.equal(state.booking.status,"ANGEBOT_ABGELEHNT");
 });

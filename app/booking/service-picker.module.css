@@ -22,3 +22,27 @@
 .serviceCheck{display:grid;place-items:center;width:15px;height:15px}
 .details button:global(.selected) .serviceIcon{color:#fff}
 @media(max-width:400px){.details button{grid-template-columns:17px minmax(0,1fr) 13px;padding:8px 7px;gap:5px;font-size:12px}.details button .serviceIcon{width:17px;height:17px}.serviceCheck,.serviceCheck svg{width:13px;height:13px}}
+.helper{color:#bcbcbc;font-size:14px;line-height:1.55;margin-bottom:3px}
+.selectionBox{border:1px solid #444;border-radius:10px;padding:12px;background:#1f1f1f}
+.selectionBox>p{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#e8e8e8;margin-bottom:9px}
+.selectionBox>p svg{color:#8fdbac;flex:none}
+.selectionChips{display:flex;flex-wrap:wrap;gap:6px}
+.selectionBox .selectionChips button{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:7px 10px;font-size:12px;border-color:#555;background:#292929;max-width:100%;overflow-wrap:anywhere}
+.selectionChips button svg{flex:none}
+.summaryList{display:grid;gap:6px;list-style:none;padding:0;text-align:left;color:#fff;font-weight:650}
+.summaryList li{display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+.summaryList li svg{color:#8fdbac;flex:none}
+.upload{border:1px solid #454545;border-radius:10px;padding:13px;display:grid;gap:12px;background:#1b1b1b}
+.uploadHeading{display:flex;align-items:flex-start;gap:10px}
+.uploadHeading>svg{color:#f18a91;flex:none}
+.uploadHeading h3{font-size:15px;font-weight:750;margin:0 0 4px;color:#fff}
+.uploadHeading p,.upload small{color:#bdbdbd;font-size:12px;line-height:1.55}
+.uploadButton{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;color:#fff;border:1px dashed #737373;border-radius:8px;background:#252525;font-weight:650;font-size:14px}
+.uploadButton:disabled{opacity:.5}
+.photoPreview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.photoPreview>div{position:relative;min-width:0}
+.photoPreview img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px}
+.photoPreview button{position:absolute;top:3px;right:3px;display:grid;place-items:center;background:#171717dd;color:#fff;border-radius:7px;width:44px;height:44px}
+.photoError{color:#ffc1c1;font-size:13px}
+.modeLink{margin-top:13px;font-size:13px;font-weight:650}
+.modeLink a{display:inline-flex;align-items:center;min-height:44px;color:#ffb6ba;text-decoration:underline;text-underline-offset:3px}
