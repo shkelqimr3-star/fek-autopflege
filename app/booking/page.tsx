@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, ChevronDown, Check, CheckCircle2, CircleHelp, Sparkles, ShieldCheck, Send, Wrench, Phone, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { isWorkshopService, normalizeBookingService, workshopServiceGroups } from "@/lib/booking-services";
+import { WorkshopServiceIcon } from "@/components/workshop-service-icon";
 import styles from "./service-picker.module.css";
 
 const services = [
@@ -95,8 +96,8 @@ export default function BookingPage() {
                       {workshop ? <ChevronDown className={workshopOpen?styles.chevronOpen:styles.chevron} size={22} aria-hidden="true"/> : <span className="fek-radio-mark">{active&&<Check size={16}/>}</span>}
                     </button>
                     {workshop && <div id="workshop-services" className={styles.details} hidden={!workshopOpen}>
-                      <button type="button" className={values.serviceType === "KFZ-Service" ? "selected" : ""} aria-pressed={values.serviceType === "KFZ-Service"} onClick={()=>selectService("KFZ-Service")}>Allgemeiner KFZ-Service {values.serviceType === "KFZ-Service" && <Check size={17}/>}</button>
-                      {workshopServiceGroups.map(group=><div key={group.title} className={styles.group}><h3>{group.title}</h3><div className={styles.options}>{group.services.map(service=><button type="button" key={service} className={values.serviceType===service?"selected":""} aria-pressed={values.serviceType===service} onClick={()=>selectService(service)}>{service}{values.serviceType===service&&<Check size={17}/>}</button>)}</div></div>)}
+                      <button type="button" className={values.serviceType === "KFZ-Service" ? "selected" : ""} aria-pressed={values.serviceType === "KFZ-Service"} onClick={()=>selectService("KFZ-Service")}><WorkshopServiceIcon service="KFZ-Service" className={styles.serviceIcon}/><span className={styles.serviceLabel}>Allgemeiner KFZ-Service</span><span className={styles.serviceCheck}>{values.serviceType === "KFZ-Service" && <Check size={15} aria-hidden="true"/>}</span></button>
+                      {workshopServiceGroups.map(group=><div key={group.title} className={styles.group}><h3>{group.title}</h3><div className={styles.options}>{group.services.map(service=><button type="button" key={service} className={values.serviceType===service?"selected":""} aria-pressed={values.serviceType===service} onClick={()=>selectService(service)}><WorkshopServiceIcon service={service} className={styles.serviceIcon}/><span className={styles.serviceLabel}>{service}</span><span className={styles.serviceCheck}>{values.serviceType===service&&<Check size={15} aria-hidden="true"/>}</span></button>)}</div></div>)}
                     </div>}
                   </div>
                 })}

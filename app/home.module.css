@@ -126,3 +126,12 @@
 .catalogGroup li a:hover{background:#fff3f3;border-color:#e98a91}
 @media(max-width:1000px){.catalogGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.workshopCatalog{padding:18px 14px;margin-top:18px;scroll-margin-top:78px}.catalogHead{display:block;margin-bottom:12px}.catalogHead h3{font-size:23px}.catalogHead p{font-size:13px}.catalogGeneral{font-size:13px;margin-top:7px}.catalogGrid{grid-template-columns:1fr;gap:18px}.catalogGroup h4{min-height:0;font-size:14px;margin-bottom:8px}.catalogGroup ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.catalogGroup li a{min-height:46px;font-size:12px;padding:9px 8px;overflow-wrap:anywhere}.catalogGroup li a svg{width:13px}}
+
+/* Small consistent pictograms; labels remain readable at phone widths. */
+.catalogGroup li a{display:grid;grid-template-columns:30px minmax(0,1fr) 15px;gap:8px;min-height:51px}
+.catalogIcon{display:grid;place-items:center;width:30px;height:30px;background:#f9e8e8;border-radius:6px;color:#a91e2a}
+.catalogGroup li a .catalogIcon svg{width:19px;height:19px}
+.catalogLabel{min-width:0;overflow-wrap:anywhere}
+.catalogArrow{justify-self:end}
+@media(max-width:700px){.catalogGroup li a{grid-template-columns:26px minmax(0,1fr);gap:7px;min-height:49px}.catalogIcon{width:26px;height:26px}.catalogGroup li a .catalogIcon svg{width:17px;height:17px}.catalogArrow{display:none}}
+@media(max-width:350px){.catalogGroup ul{grid-template-columns:1fr}}

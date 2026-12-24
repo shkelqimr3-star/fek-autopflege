@@ -15,3 +15,10 @@
 .selected svg{color:#8fdbac;flex-shrink:0}
 @media(max-width:350px){.options{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.chevron,.chevronOpen{transition:none}}
+
+.details button{display:grid;grid-template-columns:20px minmax(0,1fr) 15px;gap:7px;min-height:48px}
+.details button .serviceIcon{width:19px;height:19px;color:#ef9298}
+.serviceLabel{min-width:0;overflow-wrap:anywhere}
+.serviceCheck{display:grid;place-items:center;width:15px;height:15px}
+.details button:global(.selected) .serviceIcon{color:#fff}
+@media(max-width:400px){.details button{grid-template-columns:17px minmax(0,1fr) 13px;padding:8px 7px;gap:5px;font-size:12px}.details button .serviceIcon{width:17px;height:17px}.serviceCheck,.serviceCheck svg{width:13px;height:13px}}

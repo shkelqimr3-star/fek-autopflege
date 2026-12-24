@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, Sparkles, ShieldCheck, Wrench, MapPin, Phone, Mail, MessageCircle, CalendarDays, LayoutGrid, ClipboardCheck, CheckCircle2 } from "lucide-react";
+import { WorkshopServiceIcon } from "@/components/workshop-service-icon";
 import { HomeMotion } from "@/components/home-motion";
 import styles from "./home.module.css";
 import { bookingServiceHref, workshopServiceGroups } from "@/lib/booking-services";
@@ -76,7 +77,7 @@ export default function Home() {
           <div id="kfz-leistungen" className={styles.workshopCatalog} data-home-reveal>
             <div className={styles.catalogHead}><div><h3>KFZ-Service im Detail</h3><p>Wählen Sie Ihr Anliegen. Wir bestätigen die Möglichkeiten und den Termin persönlich.</p></div><Link href={bookingServiceHref("KFZ-Service")} className={styles.catalogGeneral}>Allgemeine Anfrage <ArrowRight size={17}/></Link></div>
             <div className={styles.catalogGrid}>
-              {workshopServiceGroups.map(group=><div key={group.title} className={styles.catalogGroup}><h4>{group.title}</h4><ul>{group.services.map(service=><li key={service}><Link href={bookingServiceHref(service)}>{service}<ArrowRight size={16} aria-hidden="true"/></Link></li>)}</ul></div>)}
+              {workshopServiceGroups.map(group=><div key={group.title} className={styles.catalogGroup}><h4>{group.title}</h4><ul>{group.services.map(service=><li key={service}><Link href={bookingServiceHref(service)}><span className={styles.catalogIcon}><WorkshopServiceIcon service={service}/></span><span className={styles.catalogLabel}>{service}</span><ArrowRight className={styles.catalogArrow} size={15} aria-hidden="true"/></Link></li>)}</ul></div>)}
             </div>
           </div>
         </div>
