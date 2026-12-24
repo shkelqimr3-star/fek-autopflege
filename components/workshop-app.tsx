@@ -36,6 +36,7 @@ import { FinancialReports } from "@/components/financial-reports";
 import type {DocumentKind} from "@/lib/billing";
 import { CustomerFiles } from "@/components/customer-files";
 import { WorkshopCalendar } from "@/components/workshop-calendar";
+import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED, isQuoteStatus, type OnlineRequestAction } from "@/lib/online-request";
 import { BookingPhotoArchive } from "@/components/booking-photo-archive";
 import { CheckIn } from "@/components/check-in";
 import { PasswordChange } from "@/components/password-change";
@@ -81,6 +82,9 @@ const dbRoleToUiRole: Record<string, UserRole> = {
 
 const statusLabel: Record<string, string> = {
   ANGEFRAGT: "angefragt",
+  ANGEBOT_ANGEFRAGT: "Angebot angefragt",
+  ANGEBOT_BEARBEITET: "bearbeitet",
+  ANGEBOT_ABGELEHNT: "abgelehnt",
   ABGELEHNT: "abgelehnt",
   KONVERTIERT: "Auftrag erstellt",
   BESTAETIGT: "bestätigt",
@@ -114,6 +118,9 @@ const badgeTone: Record<string, string> = {
   ABGEHOLT: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
   ACHTUNG: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
   TEILZAHLUNG: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+  ANGEBOT_ANGEFRAGT: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
+  ANGEBOT_BEARBEITET: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
+  ANGEBOT_ABGELEHNT: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
   ANGEFRAGT: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200",
   KONVERTIERT: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
   ABGELEHNT: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
@@ -268,7 +275,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
     await refreshData();
   };
 
-  const handleBookingRequest = async (id: string, action: "confirm" | "reject" | "convert") => {
+  const handleBookingRequest = async (id: string, action: OnlineRequestAction) => {
     setError("");
     try {
     const response = await fetch("/api/booking/requests", {
@@ -954,7 +961,7 @@ function Dashboard({
   setActive: (module: (typeof modules)[number]["id"]) => void;
   orderStatuses: Record<string, string>;
   onStatusChange: (orderId: string, status: string) => void;
-  onBookingAction: (id: string, action: "confirm" | "reject" | "convert") => Promise<void>;
+  onBookingAction: (id: string, action: OnlineRequestAction) => Promise<void>;
 }) {
   const openInvoices = data.invoices.filter((invoice) => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
   const lowStock = data.parts.filter((part) => part.quantity <= part.lowStockAt).length;
@@ -1145,30 +1152,41 @@ function BookingRequestsPanel({
   onAction
 }: {
   requests: BookingRequest[];
-  onAction: (id: string, action: "confirm" | "reject" | "convert") => Promise<void>;
+  onAction: (id: string, action: OnlineRequestAction) => Promise<void>;
 }) {
   const inFlight=useRef(new Set<string>());
   const [busyIds,setBusyIds]=useState<string[]>([]);
-  const act=async(id:string,action:"confirm"|"reject"|"convert")=>{
+  const act=async(id:string,action:OnlineRequestAction)=>{
     if(inFlight.current.has(id))return;
     inFlight.current.add(id);setBusyIds(Array.from(inFlight.current));
     try{await onAction(id,action);}finally{inFlight.current.delete(id);setBusyIds(Array.from(inFlight.current));}
   };
-  const openRequests = requests.filter((request) => request.status === "ANGEFRAGT");
-  const recentRequests = openRequests.length > 0 ? openRequests : requests.slice(0, 3);
+  const appointments=requests.filter(r=>!isQuoteStatus(r.status));
+  const quotes=requests.filter(r=>isQuoteStatus(r.status));
+  const appointmentCount=appointments.filter(r=>r.status==="ANGEFRAGT").length;
+  const quoteCount=quotes.filter(r=>r.status===QUOTE_PENDING).length;
+  const [tab,setTab]=useState<"appointments"|"quotes">(quoteCount&&!appointmentCount?"quotes":"appointments");
+  const visible=tab==="quotes"?quotes:appointments;
+  const openRequests=visible.filter(r=>r.status===(tab==="quotes"?QUOTE_PENDING:"ANGEFRAGT"));
+  const recentRequests=[...openRequests,...visible.filter(r=>r.status!==(tab==="quotes"?QUOTE_PENDING:"ANGEFRAGT")).slice(0,3)];
 
   return (
-    <Panel title="Neue Terminanfragen" action={`${openRequests.length} neu`}>
+    <Panel title="Online-Anfragen" action={`${appointmentCount+quoteCount} neu`}>
+      <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label="Anfrageart">
+        <button type="button" aria-pressed={tab==="appointments"} onClick={()=>setTab("appointments")} className={clsx("touch-button rounded-md border px-3 py-3 text-sm font-bold",tab==="appointments"?"bg-ink text-white dark:bg-white dark:text-ink":"border-slate-200 dark:border-white/15")}>Termine ({appointmentCount})</button>
+        <button type="button" aria-pressed={tab==="quotes"} onClick={()=>setTab("quotes")} className={clsx("touch-button rounded-md border px-3 py-3 text-sm font-bold",tab==="quotes"?"bg-ink text-white dark:bg-white dark:text-ink":"border-slate-200 dark:border-white/15")}>Kostenvoranschläge ({quoteCount})</button>
+      </div>
       {recentRequests.length === 0 ? (
         <div className="rounded-md border border-dashed border-slate-300 bg-white/50 p-5 text-sm font-semibold text-steel dark:border-white/15 dark:bg-white/5">
-          Keine neuen Terminanfragen. Öffentliche Anfragen über /booking erscheinen hier sofort.
+          {tab==="quotes"?"Keine Kostenvoranschläge vorhanden.":"Keine Terminanfragen vorhanden."}
         </div>
       ) : (
         <div className="space-y-3">
           {recentRequests.map((request) => {
             const contactNumber = request.whatsapp || request.phone;
             const vehicle = `${request.vehicleBrand} ${request.vehicleModel}${request.licensePlate ? ` · ${request.licensePlate}` : ""}`;
-            const message = `Hallo ${request.customerName}, vielen Dank fuer Ihre Terminanfrage bei F.E.K Autopflege (${request.serviceType}). Wir melden uns zur Bestaetigung.`;
+            const quote=isQuoteStatus(request.status);
+            const message = quote?`Hallo ${request.customerName}, vielen Dank für Ihre Anfrage für einen Kostenvoranschlag bei F.E.K Autopflege (${request.serviceType}). Wir melden uns persönlich bei Ihnen.`:`Hallo ${request.customerName}, vielen Dank fuer Ihre Terminanfrage bei F.E.K Autopflege (${request.serviceType}). Wir melden uns zur Bestaetigung.`;
             return (
               <Row key={request.id}>
                 <div className="min-w-0">
@@ -1179,11 +1197,11 @@ function BookingRequestsPanel({
                   </div>
                   <div className="mt-1 text-sm font-semibold text-graphite dark:text-slate-200">{vehicle}</div>
                   <div className="mt-1 text-sm text-steel">
-                    {request.preferredDate ? new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(request.preferredDate)) : "Wunschtermin offen"}
+                    {request.preferredDate ? new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(request.preferredDate)) : quote?"Kostenvoranschlag · ohne Termin":"Wunschtermin offen"}
                     {request.preferredTime ? ` · ${request.preferredTime} Uhr` : ""}
                     {request.mileage ? ` · ${number.format(request.mileage)} km` : ""}
                   </div>
-                  {request.message && <p className="mt-2 line-clamp-2 text-sm text-steel">{request.message}</p>}
+                  {request.message && <p className={clsx("mt-2 whitespace-pre-wrap break-words text-sm text-steel",!quote&&"line-clamp-2")}>{request.message}</p>}
                 </div>
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-[260px]">
                   <a
@@ -1195,6 +1213,11 @@ function BookingRequestsPanel({
                     <Phone className="h-4 w-4" />
                     WhatsApp
                   </a>
+                  {quote&&request.email&&<a href={"mailto:"+request.email} className="touch-button rounded-md border border-slate-200 px-3 py-3 text-center text-sm font-bold dark:border-white/10">E-Mail</a>}
+                  {request.status===QUOTE_PENDING&&<div className="grid gap-2 sm:grid-cols-2">
+                    <button disabled={busyIds.includes(request.id)} onClick={()=>act(request.id,"quote-done")} className="touch-button rounded-md bg-ink px-3 py-3 text-sm font-black text-white dark:bg-white dark:text-ink">Als bearbeitet markieren</button>
+                    <button disabled={busyIds.includes(request.id)} onClick={()=>act(request.id,"quote-reject")} className="touch-button rounded-md border border-slate-200 px-3 py-3 text-sm font-black dark:border-white/10">Ablehnen</button>
+                  </div>}
                   {request.status === "ANGEFRAGT" && (
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                       <button disabled={busyIds.includes(request.id)} onClick={() => act(request.id, "confirm")} className="touch-button rounded-md bg-ink px-3 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">

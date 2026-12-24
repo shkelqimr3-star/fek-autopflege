@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, ChevronDown, Check, CheckCircle2, CircleHelp, Sparkles, ShieldCheck, Send, Wrench, Phone, MessageCircle, X } from "lucide-react";
 import Link from "next/link";
 import { MAX_BOOKING_SERVICES, isWorkshopService, normalizeBookingService, workshopServiceGroups } from "@/lib/booking-services";
+import { QUOTE_HREF } from "@/lib/online-request";
 import { BookingPhotoUpload } from "@/components/booking-photo-upload";
 import { WorkshopServiceIcon } from "@/components/workshop-service-icon";
 import styles from "./service-picker.module.css";
@@ -15,11 +16,12 @@ const services = [
   { label: "Sonstiges", icon: CircleHelp, description: "Individuelle Anfrage oder Beratung" }
 ];
 const steps = ["Leistung", "Fahrzeug & Termin", "Kontakt"];
-const initial = { vehicleBrand: "", vehicleModel: "", licensePlate: "", preferredDate: "", preferredTime: "", customerName: "", phone: "", email: "", message: "", gdprConsent: false };
+const initial = { mileage:"", vehicleBrand: "", vehicleModel: "", licensePlate: "", preferredDate: "", preferredTime: "", customerName: "", phone: "", email: "", message: "", gdprConsent: false };
 type Details = typeof initial;
 
 export default function BookingPage() {
   const [values, setValues] = useState(initial);
+  const [quote,setQuote]=useState(false);
   const [selectedServices,setSelectedServices]=useState<string[]>([]);
   const [photos,setPhotos]=useState<string[]>([]);
   const [processingPhotos,setProcessingPhotos]=useState(false);
@@ -33,7 +35,9 @@ export default function BookingPage() {
   const changedStep = useRef(false);
   const [today, setToday] = useState("");
   useEffect(() => {
-    const service = normalizeBookingService(new URLSearchParams(location.search).get("service"));
+    const params=new URLSearchParams(location.search);
+    setQuote(params.get("anfrage")==="angebot");
+    const service = normalizeBookingService(params.get("service"));
     if (service) { setSelectedServices([service]); setWorkshopOpen(isWorkshopService(service)); }
     setToday(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()));
   }, []);
@@ -67,7 +71,7 @@ export default function BookingPage() {
     submitting.current = true;
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/booking/request", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...values, services:selectedServices, photos, whatsapp:values.phone})});
+      const response = await fetch("/api/booking/request", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...values, kind:quote?"quote":"appointment", services:selectedServices, photos, whatsapp:values.phone})});
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
         setError(result.error || "Ihre Anfrage konnte nicht gesendet werden.");
@@ -78,25 +82,25 @@ export default function BookingPage() {
     finally { submitting.current = false; setBusy(false); }
   };
   const field = (name: Exclude<keyof Details, "gdprConsent">, label: string, type = "text", required = true, autoComplete?: string, placeholder?: string) => (
-    <label className="fek-book-field">{label}<input name={name} type={type} required={required} min={type === "date" ? today : undefined} value={values[name]} autoComplete={autoComplete} placeholder={placeholder} onChange={e => update(name, e.target.value)}/></label>
+    <label className="fek-book-field">{label}<input name={name} type={type} required={required} min={type === "date" ? today : type==="number"?0:undefined} max={type==="number"?2000000:undefined} value={values[name]} autoComplete={autoComplete} placeholder={placeholder} onChange={e => update(name, e.target.value)}/></label>
   );
   return <main className="fek-book">
     <header className="fek-book-header"><Link href="/" className="fek-wordmark"><strong>F.E.K</strong><span>AUTOPFLEGE</span></Link><Link href="/" className="fek-back"><ArrowLeft size={17}/> Startseite</Link></header>
     <div className="fek-book-shell">
       {done ? <section className="fek-book-card fek-success">
         <CheckCircle2 size={54} strokeWidth={1.5}/><h1 ref={heading} tabIndex={-1}>Anfrage gesendet!</h1>
-        <p>Vielen Dank, {values.customerName}. Wir melden uns bei Ihnen, um den Termin zu bestätigen.</p>
-        <div className="fek-book-summary">{summary()}{photos.length>0&&<small>{photos.length} Fahrzeugfoto(s) übermittelt</small>}<span>{values.vehicleBrand} {values.vehicleModel}</span><span>{values.preferredDate.split("-").reverse().join(".")} · {values.preferredTime} Uhr (Wunschzeit)</span></div>
+        <p>Vielen Dank, {values.customerName}. {quote?"Wir prüfen Ihr Anliegen und melden uns persönlich bei Ihnen.":"Wir melden uns bei Ihnen, um den Termin zu bestätigen."}</p>
+        <div className="fek-book-summary">{summary()}{photos.length>0&&<small>{photos.length} Fahrzeugfoto(s) übermittelt</small>}<span>{values.vehicleBrand} {values.vehicleModel}</span>{!quote&&<span>{values.preferredDate.split("-").reverse().join(".")} · {values.preferredTime} Uhr (Wunschzeit)</span>}{quote&&<small>Unverbindliche Anfrage · kein Termin gebucht</small>}</div>
         <Link href="/" className="fek-book-next">Zur Startseite <ArrowRight size={18}/></Link>
       </section> : <>
-        <div className="fek-book-intro"><p className="fek-eyebrow">Allmersbach im Tal</p><h1>Termin anfragen.</h1><p>In drei einfachen Schritten. Wir bestätigen Ihren Termin persönlich.</p></div>
+        <div className="fek-book-intro"><p className="fek-eyebrow">Allmersbach im Tal</p><h1>{quote?"Kostenvoranschlag anfragen.":"Termin anfragen."}</h1><p>{quote?"Teilen Sie uns Ihr Anliegen mit. Wir prüfen die Möglichkeiten und melden uns persönlich.":"In drei einfachen Schritten. Wir bestätigen Ihren Termin persönlich."}</p><div className={styles.modeLink}>{quote?<a href="/booking">Lieber einen Termin anfragen →</a>:<a href={QUOTE_HREF}>Zuerst einen Kostenvoranschlag anfragen →</a>}</div></div>
         <ol className="fek-progress" aria-label="Fortschritt">
-          {steps.map((label,i)=><li key={label} aria-current={i===step?"step":undefined} className={i===step?"current":i<step?"complete":""}><button type="button" disabled={i>=step || busy || processingPhotos} onClick={()=>go(i)}><span>{i<step?<Check size={16}/>:i+1}</span><strong>{label}</strong></button></li>)}
+          {(quote?["Leistung","Fahrzeug","Kontakt"]:steps).map((label,i)=><li key={label} aria-current={i===step?"step":undefined} className={i===step?"current":i<step?"complete":""}><button type="button" disabled={i>=step || busy || processingPhotos} onClick={()=>go(i)}><span>{i<step?<Check size={16}/>:i+1}</span><strong>{label}</strong></button></li>)}
         </ol>
         <div className="fek-book-grid">
           <form onSubmit={submit} className="fek-book-card">
             <div className="fek-step" key={step}>
-              <h2 tabIndex={-1} ref={heading}>{["Welche Leistungen benötigen Sie?", "Ihr Fahrzeug und Wunschtermin", "Wie erreichen wir Sie?"][step]}</h2>
+              <h2 tabIndex={-1} ref={heading}>{["Welche Leistungen benötigen Sie?", quote?"Ihr Fahrzeug":"Ihr Fahrzeug und Wunschtermin", "Wie erreichen wir Sie?"][step]}</h2>
               {step===0 && <div className="fek-service-options" role="group" aria-label="Leistungen auswählen"><p className={styles.helper}>Wählen Sie eine oder mehrere Leistungen.</p>
                 {services.map(({label,description,icon:Icon}) => {
                   const workshop = label === "KFZ-Service";
@@ -118,14 +122,14 @@ export default function BookingPage() {
                 {field("vehicleBrand","Marke","text",true,undefined,"z. B. Audi")}
                 {field("vehicleModel","Modell","text",true,undefined,"z. B. A3")}
                 {field("licensePlate","Kennzeichen (optional)","text",false)}
-                {field("preferredDate","Wunschdatum","date")}
-                {field("preferredTime","Wunschuhrzeit","time")}
+                {field("mileage","Kilometerstand (optional)","number",false,undefined,"z. B. 125000")}
+                {!quote&&<>{field("preferredDate","Wunschdatum","date")}{field("preferredTime","Wunschuhrzeit","time")}</>}
               </div>}
               {step===2 && <div className="fek-book-fields">
                 {field("customerName","Vor- und Nachname","text",true,"name")}
                 {field("phone","Telefonnummer","tel",true,"tel")}
                 {field("email","E-Mail (optional)","email",false,"email")}
-                <label className="fek-book-field full">Nachricht (optional)<textarea rows={3} value={values.message} onChange={e=>update("message",e.target.value)} placeholder="Was sollen wir beachten?"/></label>
+                <label className="fek-book-field full">{quote?"Anliegen / gewünschte Arbeiten":"Nachricht (optional)"}<textarea required={quote} maxLength={2000} rows={4} value={values.message} onChange={e=>update("message",e.target.value)} placeholder={quote?"z. B. Modelljahr, Motorisierung, Geräusche oder gewünschte Arbeiten":"Was sollen wir beachten?"}/></label>
                 <div className="full"><BookingPhotoUpload photos={photos} onChange={setPhotos} busy={busy} onProcessing={setProcessingPhotos}/></div>
                 <label className="fek-consent full"><input type="checkbox" required checked={values.gdprConsent} onChange={e=>update("gdprConsent",e.target.checked)}/><span>Ich stimme der Verarbeitung meiner Angaben zur Bearbeitung dieser Anfrage zu. <Link href="/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</Link></span></label>
               </div>}
@@ -133,7 +137,7 @@ export default function BookingPage() {
             {error && <p className="fek-book-error" role="alert">{error}</p>}
             <div className="fek-book-controls">{step>0&&<button type="button" className="fek-book-prev" disabled={busy||processingPhotos} onClick={()=>go(step-1)}><ArrowLeft size={18}/> Zurück</button>}<button type="submit" className="fek-book-next" disabled={busy||processingPhotos}>{busy?"Wird gesendet…":step===2?"Anfrage senden":"Weiter"}{step===2?<Send size={18}/>:<ArrowRight size={18}/>}</button></div>
           </form>
-          <aside className="fek-book-aside"><h3>Ihre Anfrage</h3><div className="fek-book-summary">{summary()}{photos.length>0&&<small>{photos.length} Fahrzeugfoto(s)</small>}{values.vehicleBrand&&<span>{values.vehicleBrand} {values.vehicleModel}</span>}{values.preferredDate&&<span>{values.preferredDate.split("-").reverse().join(".")} {values.preferredTime&&"· "+values.preferredTime+" Uhr"}</span>}<small>Unverbindliche Anfrage · Termin nach Bestätigung</small></div><h3>Fragen?</h3><a href="tel:+4915168809303"><Phone size={18}/> 0151 68809303</a><a href="https://wa.me/4915168809303"><MessageCircle size={18}/> WhatsApp</a></aside>
+          <aside className="fek-book-aside"><h3>Ihre Anfrage</h3><div className="fek-book-summary">{summary()}{photos.length>0&&<small>{photos.length} Fahrzeugfoto(s)</small>}{values.vehicleBrand&&<span>{values.vehicleBrand} {values.vehicleModel}</span>}{values.preferredDate&&<span>{values.preferredDate.split("-").reverse().join(".")} {values.preferredTime&&"· "+values.preferredTime+" Uhr"}</span>}<small>{quote?"Unverbindliche Anfrage · kein Termin gebucht":"Unverbindliche Anfrage · Termin nach Bestätigung"}</small></div><h3>Fragen?</h3><a href="tel:+4915168809303"><Phone size={18}/> 0151 68809303</a><a href="https://wa.me/4915168809303"><MessageCircle size={18}/> WhatsApp</a></aside>
         </div>
       </>}
       <footer className="fek-book-footer"><Link href="/impressum">Impressum</Link><Link href="/datenschutz">Datenschutz</Link></footer>

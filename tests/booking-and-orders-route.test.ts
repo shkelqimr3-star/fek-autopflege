@@ -36,7 +36,7 @@ const tx = {
   portalRequest:{
     updateMany:async({where,data}:any)=>{
       if(where.status===undefined && data.photos!==undefined){if(state.booking.id!==where.id)return {count:0};state.booking.photos=data.photos;return {count:1};}
-      assert.equal(where.status,"ANGEFRAGT");
+      assert.ok(["ANGEFRAGT","ANGEBOT_ANGEFRAGT"].includes(where.status));
       if(state.booking.id!==where.id||state.booking.status!==where.status)return {count:0};
       state.booking.status=data.status;return {count:1};
     },
@@ -276,4 +276,37 @@ test("customer photo archive is admin-only, returns private JPEG bytes and suppo
   const image=await get("?id=booking-1&index=0");assert.equal(image.status,200);assert.equal(image.headers.get("content-type"),"image/jpeg");assert.equal(image.headers.get("cache-control"),"private, no-store");assert.equal(image.headers.get("x-content-type-options"),"nosniff");
   assert.equal((await get("?id=booking-1&index=1")).status,404);
   assert.equal((await del()).status,200);assert.equal(state.booking.photos,"[]");assert.equal((await get("?id=booking-1&index=0")).status,404);
+});
+
+test("quote requests save without an appointment and validate description and mode", async()=>{
+  reset();
+  const {POST}=await import("../app/api/booking/request/route");
+  const values={...requestFixture,kind:"quote",preferredDate:"",preferredTime:"",services:["Ölwechsel","Radlager"],message:"Ölwechsel und Geräusch am Rad",photos:[photo]};
+  const post=(overrides:Record<string,unknown>)=>POST(request("POST","/api/booking/request",{...values,...overrides}));
+  assert.equal((await post({})).status,200);
+  const stored=state.publicRequests[0];
+  assert.equal(stored.status,"ANGEBOT_ANGEFRAGT");
+  assert.equal(stored.preferredDate,null);
+  assert.equal(stored.preferredTime,null);
+  assert.equal(stored.serviceType,"Ölwechsel · Radlager");
+  assert.equal(JSON.parse(stored.photos).length,1);
+  assert.equal((await post({message:" "})).status,400);
+  assert.equal((await post({kind:"other"})).status,400);
+  assert.equal((await post({preferredDate:"2031-07-15",preferredTime:"12:00"})).status,400);
+  assert.equal((await post({kind:"appointment"})).status,400);
+  assert.equal(state.publicRequests.length,1);
+});
+test("quote admin transitions cannot create appointments or orders or modify appointment requests",async()=>{
+  reset();state.booking.status="ANGEBOT_ANGEFRAGT";
+  assert.equal((await patch("confirm")).status,409);
+  assert.equal((await patch("convert")).status,409);
+  assert.equal((await patch("reject")).status,409);
+  role="MECHANIC";assert.equal((await patch("quote-done")).status,403);
+  role="ADMIN";assert.equal((await patch("quote-done")).status,200);
+  assert.equal(state.booking.status,"ANGEBOT_BEARBEITET");
+  assert.equal((await patch("quote-reject")).status,409);
+  assert.deepEqual([state.appointments.length,state.orders.length],[0,0]);
+  reset();assert.equal((await patch("quote-done")).status,409);
+  state.booking.status="ANGEBOT_ANGEFRAGT";assert.equal((await patch("quote-reject")).status,200);
+  assert.equal(state.booking.status,"ANGEBOT_ABGELEHNT");
 });

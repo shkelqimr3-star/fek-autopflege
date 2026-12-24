@@ -1,4 +1,5 @@
 import { boundedJson, requestError, RequestError } from "@/lib/request-security";
+import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED } from "@/lib/online-request";
 import { allocateOrderNumber } from "@/lib/order-number";
 import { storedBookingDate } from "@/lib/booking-time";
 import type { Prisma } from "@prisma/client";
@@ -91,7 +92,7 @@ export async function PATCH(request: Request) {
     const body = await boundedJson(request, 4096);
     const { id, action } = body;
     if (typeof id !== "string" || !id.trim() || id.length > 128 ||
-        typeof action !== "string" || !["confirm", "reject", "convert"].includes(action)) {
+        typeof action !== "string" || !["confirm", "reject", "convert", "quote-done", "quote-reject"].includes(action)) {
       throw new RequestError("Ungültige Aktion.");
     }
 
@@ -99,15 +100,16 @@ export async function PATCH(request: Request) {
     await db.$transaction(async (tx: Prisma.TransactionClient) => {
       // Claim the still-pending row before any side effects. PostgreSQL
       // rechecks the predicate after waiting for a competing row lock.
-      const status = action === "reject" ? "ABGELEHNT" : action === "confirm" ? "BESTAETIGT" : "KONVERTIERT";
+      const quote=action==="quote-done"||action==="quote-reject";
+      const status = quote?(action==="quote-done"?QUOTE_DONE:QUOTE_REJECTED):action === "reject" ? "ABGELEHNT" : action === "confirm" ? "BESTAETIGT" : "KONVERTIERT";
       const claimed = await tx.portalRequest.updateMany({
-        where: { id, status: "ANGEFRAGT" }, data: { status }
+        where: { id, status: quote?QUOTE_PENDING:"ANGEFRAGT" }, data: { status }
       });
       if (claimed.count !== 1) {
         const exists = await tx.portalRequest.findUnique({ where: { id }, select: { id: true } });
         throw new RequestError(exists ? "Terminanfrage wurde bereits bearbeitet." : "Terminanfrage nicht gefunden.", exists ? 409 : 404);
       }
-      if (action === "reject") return;
+      if (quote || action === "reject") return;
 
       const bookingRequest = await tx.portalRequest.findUniqueOrThrow({ where: { id } });
       const { customer, vehicle } = await createCustomerVehicleAppointment(tx, bookingRequest, "BESTAETIGT");

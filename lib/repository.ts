@@ -1,3 +1,4 @@
+import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED } from "./online-request";
 import { invoicingEnabled } from "@/lib/invoicing-availability";
 import { storedBookingDate, berlinDayBounds } from "@/lib/booking-time";
 import { endOfMonth, startOfMonth } from "date-fns";
@@ -41,7 +42,7 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
       prisma.reminder.findMany({ include: { vehicle: { include: { customer: true } } }, orderBy: { dueAt: "asc" } }),
       reception ? Promise.resolve([]) : prisma.inspection.findMany({ select: {id:true,packageId:true,vehicleId:true,reportNumber:true,notes:true,recommendation:true,estimatedCost:true,createdAt:true,package:true,vehicle:{include:{customer:true}},items:true}, orderBy: { createdAt: "desc" } }),
       reception ? Promise.resolve([]) : prisma.inspectionPackage.findMany({ orderBy: { basePrice: "asc" } }),
-      admin ? Promise.all([prisma.portalRequest.findMany({ where:{status:"ANGEFRAGT"},select:bookingFields,orderBy:{createdAt:"desc"} }),prisma.portalRequest.findMany({where:{status:{not:"ANGEFRAGT"}},select:bookingFields,orderBy:{createdAt:"desc"},take:3})]).then(([pending,recent])=>[...pending,...recent]) : Promise.resolve([]),
+      admin ? Promise.all([prisma.portalRequest.findMany({ where:{status:{in:["ANGEFRAGT",QUOTE_PENDING]}},select:bookingFields,orderBy:{createdAt:"desc"} }),prisma.portalRequest.findMany({where:{status:{in:["ABGELEHNT","BESTAETIGT","KONVERTIERT"]}},select:bookingFields,orderBy:{createdAt:"desc"},take:3}),prisma.portalRequest.findMany({where:{status:{in:[QUOTE_DONE,QUOTE_REJECTED]}},select:bookingFields,orderBy:{createdAt:"desc"},take:3})]).then(([pending,recent,quotes])=>[...pending,...recent,...quotes]) : Promise.resolve([]),
       admin ? prisma.staffUser.findMany({ select: { id: true, name: true, email: true, role: true }, orderBy: { role: "asc" } }) : Promise.resolve([]),
       prisma.companySettings.findFirst({select:{id:true,companyName:true,address:true,phone:true,email:true,website:true,taxNumber:true,vatRate:true,invoicePrefix:true,nextInvoiceNumber:true,openingHours:true,weekendAvailability:true,updatedAt:true}}),
       prisma.workOrder.count({ where: { completedAt: { gte: todayStart, lt: todayEnd } } }),
