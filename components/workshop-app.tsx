@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent } from "react";
 import {
   ArrowRight,
   BadgeEuro,
   Bell,
   CalendarDays,
-  Camera,
   Car,
   CheckCircle2,
   ClipboardCheck,
@@ -37,12 +36,14 @@ import { FinancialReports } from "@/components/financial-reports";
 import type {DocumentKind} from "@/lib/billing";
 import { CustomerFiles } from "@/components/customer-files";
 import { WorkshopCalendar } from "@/components/workshop-calendar";
+import { CheckIn } from "@/components/check-in";
+import { PasswordChange } from "@/components/password-change";
 import { WorkshopOrders } from "@/components/workshop-orders";
 import { localDateTime } from "@/lib/workshop-workflow";
 import { RecordEditor, type EditorField } from "@/components/record-editor";
 import { Inventory, type Part } from "@/components/inventory";
 import { VehicleFiles } from "@/components/vehicle-files";
-import { currency, formatDate, formatTime, number, whatsappLink } from "@/lib/format";
+import { currency, formatDate, formatTime, number, whatsappLink, displayPlate } from "@/lib/format";
 
 import type { Customer, Vehicle, Appointment, WorkOrder, Invoice, Reminder, Inspection, InspectionPackage, StaffUser, BookingRequest, CompanySettings, UserRole, CreateKind, AppData } from "@/lib/workshop-types";
 export type { AppData } from "@/lib/workshop-types";
@@ -60,14 +61,15 @@ const modules = [
   { id: "communication", label: "Kommunikation", icon: Phone },
   { id: "reports", label: "Reports", icon: BadgeEuro },
   { id: "inspection", label: "Inspektionspakete", icon: ClipboardCheck },
-  { id: "settings", label: "Admin Export", icon: Download },
+  { id: "settings", label: "Einstellungen", icon: Download },
+  { id: "account", label: "Passwort ändern", icon: ShieldCheck },
   { id: "roles", label: "Rollen", icon: ShieldCheck }
 ] as const;
 
 const roleModules: Record<UserRole, (typeof modules)[number]["id"][]> = {
-  Admin: ["dashboard", "checkin", "customers", "vehicles", "calendar", "orders", "billing", "inventory", "reminders", "communication", "reports", "inspection", "settings", "roles"],
-  Mechanic: ["dashboard", "checkin", "orders", "vehicles", "inventory", "inspection", "reminders"],
-  Reception: ["dashboard", "checkin", "customers", "vehicles", "calendar", "communication", "billing", "reminders"]
+  Admin: ["dashboard", "checkin", "customers", "vehicles", "calendar", "orders", "billing", "inventory", "reminders", "communication", "reports", "inspection", "settings", "roles", "account"],
+  Mechanic: ["dashboard", "checkin", "orders", "vehicles", "inventory", "inspection", "reminders", "account"],
+  Reception: ["dashboard", "checkin", "customers", "vehicles", "calendar", "communication", "billing", "reminders", "account"]
 };
 
 const dbRoleToUiRole: Record<string, UserRole> = {
@@ -141,13 +143,14 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [orderStatuses, setOrderStatuses] = useState<Record<string, string>>(
     Object.fromEntries(appData.workOrders.map((order) => [order.id, order.status]))
   );
-  const [checkedInVehicles, setCheckedInVehicles] = useState<Record<string, boolean>>({});
+  const [orderFileId,setOrderFileId]=useState<string|null>(null);
+  const [loginNotice,setLoginNotice]=useState("");
 
   const visibleModules = role ? modules.filter((module) => roleModules[role].includes(module.id)) : modules;
   const quickModules = ["dashboard", role === "Mechanic" ? "orders" : "calendar", "checkin", role === "Mechanic" || role === "Admin" ? "inventory" : "vehicles"].map(id => visibleModules.find(m => m.id === id)).filter((m): m is (typeof modules)[number] => !!m);
   const navigateTo = (module: (typeof modules)[number]["id"]) => {
     if (!visibleModules.some(m => m.id === module)) return;
-    setVehicleFileId(null);setActive(module); setQuery(""); setMobileNavOpen(false);
+    setVehicleFileId(null);setOrderFileId(null);setActive(module); setQuery(""); setMobileNavOpen(false);
     window.scrollTo({top: 0, behavior: "instant"});
   };
   useEffect(() => {
@@ -170,7 +173,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
       .catch(() => {setOrderStatuses(Object.fromEntries(appData.workOrders.map(o=>[o.id,o.status])));setError("Status konnte nicht gespeichert werden.");});
   };
 
-  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setCheckedInVehicles({});};
+  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setOrderFileId(null);};
   const refreshData = async () => {
     const epoch=sessionEpoch.current;
     try{
@@ -220,8 +223,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
   };
   const openAppointment=(a:Appointment)=>setEditor({kind:"appointment",id:a.id,title:"Termin bearbeiten",subtitle:a.customer.name,fields:[{name:"title",label:"Terminart",value:a.title,required:true},{name:"startsAt",label:"Beginn",type:"datetime-local",value:localDateTime(a.startsAt),required:true},{name:"endsAt",label:"Ende",type:"datetime-local",value:localDateTime(a.endsAt),required:true},{name:"notes",label:"Notizen",type:"textarea",value:a.notes}]});
   const openCustomer = (c: Customer) => setEditor({kind:"customer",id:c.id,title:"Kunde bearbeiten",subtitle:c.name,fields:[{name:"name",label:"Name",value:c.name,required:true},{name:"phone",label:"Telefon",value:c.phone,type:"tel"},{name:"whatsapp",label:"WhatsApp",value:c.whatsapp,type:"tel"},{name:"email",label:"E-Mail",value:c.email,type:"email"},{name:"address",label:"Adresse",value:c.address},{name:"notes",label:"Notizen",value:c.notes,type:"textarea"},{name:"gdprConsent",label:"DSGVO-Einwilligung wurde erteilt",value:c.gdprConsent,type:"checkbox"}]});
-  const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:v.licensePlate,fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
-  const openOrder = (o:WorkOrder) => setEditor({kind:"order",id:o.id,title:"Auftrag bearbeiten",subtitle:o.number+" · "+o.vehicle.licensePlate,fields:[{name:"customerComplaint",label:"Kundenwunsch / Auftrag",value:o.customerComplaint,type:"textarea",required:true},{name:"diagnosis",label:"Diagnose",value:o.diagnosis,type:"textarea"},{name:"workPerformed",label:"Durchgeführte Arbeiten",value:o.workPerformed,type:"textarea"},{name:"laborHours",label:"Arbeitszeit (Stunden)",value:o.laborHours,type:"number",required:true},{name:"mechanicNotes",label:"Interne Notizen",value:o.mechanicNotes,type:"textarea"}]});
+  const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:displayPlate(v.licensePlate),fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate.startsWith("ANFRAGE-")?"":v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
+  const openOrder = (o:WorkOrder) => setEditor({kind:"order",id:o.id,title:"Auftrag bearbeiten",subtitle:o.number+" · "+displayPlate(o.vehicle.licensePlate),fields:[{name:"customerComplaint",label:"Kundenwunsch / Auftrag",value:o.customerComplaint,type:"textarea",required:true},{name:"diagnosis",label:"Diagnose",value:o.diagnosis,type:"textarea"},{name:"workPerformed",label:"Durchgeführte Arbeiten",value:o.workPerformed,type:"textarea"},{name:"laborHours",label:"Arbeitszeit (Stunden)",value:o.laborHours,type:"number",required:true},{name:"mechanicNotes",label:"Interne Notizen",value:o.mechanicNotes,type:"textarea"}]});
   const addRecord = async (kind: CreateKind, values: Record<string, string>) => {
     setError("");
     const response = await fetch("/api/records", {
@@ -332,9 +335,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
         setDark={setDark}
         needsSetup={needsSetup}
         connectionError={error}
+        notice={loginNotice}
         onAuthenticated={async (nextRole) => {
           clearPrivateData();
           setRole(nextRole);
+          setLoginNotice("");
           setActive("dashboard");
           setNeedsSetup(false);
           await refreshData();
@@ -478,23 +483,23 @@ export function WorkshopApp({ data }: { data: AppData }) {
               />
             )}
             {active === "checkin" && (
-              <CheckInScreen
-                data={appData}
-                checkedInVehicles={checkedInVehicles}
-                onCheckIn={(vehicleId) => setCheckedInVehicles((current) => ({ ...current, [vehicleId]: true }))}
-                onCreate={() => openCreate("vehicle")}
+              <CheckIn data={appData} onRefresh={refreshData}
+                onOpenOrder={role!== "Reception" ? id=>{navigateTo("orders");setOrderFileId(id);} : undefined}
+                onNewOrder={role!== "Reception" ? (customerId,vehicleId)=>openCreate("order",{customerId,vehicleId}) : undefined}
+                onNewVehicle={role!== "Mechanic" ? ()=>openCreate("vehicle") : undefined}
               />
             )}
             {active === "customers" && <CustomerFiles customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
             {active === "vehicles" && <VehicleFiles initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)}/>}
             {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
-            {active === "orders" && <WorkshopOrders canCloseOrder={role==="Admin"} orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
+            {active === "orders" && <WorkshopOrders initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
             {active === "billing" && <BillingWorkspace invoicingEnabled={appData.invoicingEnabled} invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
             {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={() => openCreate("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
             {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}
             {active === "reports" && <FinancialReports data={appData}/>}
             {active === "inspection" && <InspectionModule inspections={appData.inspections} packages={appData.packages} onCreate={() => openCreate("inspection")} />}
+            {active === "account" && <PasswordChange onChanged={()=>{clearPrivateData();setRole(null);setActive("dashboard");setError("");setLoginNotice("Passwort geändert. Bitte melden Sie sich erneut an.");}}/>}
             {active === "settings" && <AdminSettings settings={appData.settings} onSave={saveSettings} />}
             {active === "roles" && <Roles staff={appData.staff} onCreate={() => openCreate("staff")} onDelete={(id) => deleteRecord("staff", id)} />}
             </div>
@@ -516,12 +521,14 @@ function LoginScreen({
   setDark,
   needsSetup,
   connectionError,
+  notice,
   onAuthenticated
 }: {
   dark: boolean;
   setDark: (value: boolean) => void;
   needsSetup: boolean;
   connectionError?:string;
+  notice?:string;
   onAuthenticated: (role: UserRole) => void;
 }) {
   const [formError, setFormError] = useState("");
@@ -581,6 +588,7 @@ function LoginScreen({
           <div className="grid gap-3">
             <form className="premium-card rounded-md p-5" onSubmit={submitAuth}>
               <div className="card-body">
+                {notice&&<p role="status" className="mb-3 rounded bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
                 {connectionError&&<p role="alert" className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">{connectionError}</p>}
                 <div className="text-xs font-black uppercase tracking-[0.18em] text-signal">
                   {needsSetup ? "Ersteinrichtung" : "Sicherer Login"}
@@ -908,7 +916,7 @@ function CreateDialog({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {needsCustomer && <label className="text-sm font-bold text-steel sm:col-span-2">Kunde auswählen<select className={inputClass} name="customerId" required value={customerId} onChange={e=>{setCustomerId(e.target.value);setVehicleId("");}}><option value="">Bitte auswählen</option>{data.customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone||"ohne Telefon"}</option>)}</select>{!data.customers.length&&<small>Bitte zuerst einen Kunden anlegen.</small>}</label>}
-            {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{v.licensePlate} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
+            {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{displayPlate(v.licensePlate)} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
             {current.fields.map((field) => (
               <label key={field.name} className="text-sm font-bold text-steel">{field.label}
                 {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&field.name!=="year"?0:undefined} required={["name","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
@@ -974,33 +982,25 @@ function Dashboard({
       label: "Heutige Termine",
       value: data.todayAppointments.length,
       icon: CalendarDays,
-      detail: "Annahme & Übergabe",
-      trend: "+2 Slots frei",
-      progress: 66
+      detail: "Annahme & Übergabe"
     },
     {
       label: "Offene Aufträge",
       value: data.metrics.openWorkOrders,
       icon: ClipboardList,
-      detail: `${activeOrders} aktiv in Bearbeitung`,
-      trend: "Werkstatt läuft",
-      progress: 78
+      detail: `${activeOrders} aktiv in Bearbeitung`
     },
     {
       label: "Heute fertig",
       value: data.metrics.completedToday,
       icon: CheckCircle2,
-      detail: "Abgeschlossen & dokumentiert",
-      trend: "Qualitätscheck",
-      progress: 48
+      detail: "Abgeschlossen & dokumentiert"
     },
     {
       label: "Monatsumsatz",
       value: currency.format(data.metrics.monthlyRevenue),
       icon: BadgeEuro,
-      detail: `${openInvoices} offene Belege`,
-      trend: "Netto im Blick",
-      progress: 57
+      detail: `${openInvoices} offene Belege`
     }
   ];
 
@@ -1053,7 +1053,7 @@ function Dashboard({
                 <div>
                   <div className="font-bold">{formatTime(appointment.startsAt)} - {appointment.title}</div>
                   <div className="text-sm text-steel">
-                    {appointment.customer.name} · {appointment.vehicle.licensePlate} · {appointment.vehicle.brand} {appointment.vehicle.model}
+                    {appointment.customer.name} · {displayPlate(appointment.vehicle.licensePlate)} · {appointment.vehicle.brand} {appointment.vehicle.model}
                   </div>
                 </div>
                 <Badge value={appointment.status} />
@@ -1090,8 +1090,6 @@ function KpiCard({
     value: string | number;
     icon: ComponentType<{ className?: string }>;
     detail: string;
-    trend: string;
-    progress: number;
   };
   index: number;
 }) {
@@ -1109,15 +1107,6 @@ function KpiCard({
           </div>
         </div>
         <p className="mt-3 text-sm font-semibold text-graphite dark:text-slate-200">{stat.detail}</p>
-        <div className="mt-auto pt-4">
-          <div className="mb-2 flex items-center justify-between text-xs font-bold text-steel">
-            <span>{stat.trend}</span>
-            <span>{stat.progress}%</span>
-          </div>
-          <div className="metric-track">
-            <div className="metric-fill" style={{ width: `${stat.progress}%` }} />
-          </div>
-        </div>
       </div>
     </article>
   );
@@ -1281,7 +1270,7 @@ function ReminderGrid({ reminders, onCreate, onDelete, onToggle }: { reminders: 
           <p className="mt-3 text-sm">{reminder.message}</p>
           {reminder.vehicle && (
             <p className="mt-3 rounded-md bg-slate-100 p-2 text-sm font-semibold dark:bg-white/10">
-              {reminder.vehicle.licensePlate} · {reminder.vehicle.customer.name}
+              {displayPlate(reminder.vehicle.licensePlate)} · {reminder.vehicle.customer.name}
             </p>
           )}
           <p className="mt-3 text-sm font-bold">{reminder.done?"✓ Erledigt":new Date(reminder.dueAt)<new Date(new Date().setHours(0,0,0,0))?"Überfällig":"Offen"}</p>
@@ -1494,7 +1483,7 @@ function InspectionModule({ inspections, packages, onCreate }: { inspections: In
               <div>
                 <div className="font-bold">{inspection.reportNumber} · {inspection.package.name}</div>
                 <div className="text-sm text-steel">
-                  {inspection.vehicle.customer.name} · {inspection.vehicle.licensePlate} · Empfehlung: {inspection.recommendation}
+                  {inspection.vehicle.customer.name} · {displayPlate(inspection.vehicle.licensePlate)} · Empfehlung: {inspection.recommendation}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {inspection.items.map((item) => (
@@ -1669,7 +1658,7 @@ function ReceptionDashboard({ data, setActive }: { data: AppData; setActive: (mo
               <Row key={appointment.id}>
                 <div>
                   <div className="text-lg font-black">{formatTime(appointment.startsAt)} · {appointment.customer.name}</div>
-                  <div className="text-sm text-steel">{appointment.vehicle.licensePlate} · {appointment.title}</div>
+                  <div className="text-sm text-steel">{displayPlate(appointment.vehicle.licensePlate)} · {appointment.title}</div>
                 </div>
                 <button onClick={() => setActive("checkin")} className="touch-button rounded-md bg-ink px-4 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">
                   Einchecken
@@ -1723,7 +1712,7 @@ function MechanicJobCard({
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="text-xs font-black uppercase tracking-[0.16em] text-steel">{order.number}</div>
-            <h3 className="mt-1 text-2xl font-black tracking-tight">{order.vehicle.licensePlate}</h3>
+            <h3 className="mt-1 text-2xl font-black tracking-tight">{displayPlate(order.vehicle.licensePlate)}</h3>
             <p className="mt-1 text-sm text-steel">{order.vehicle.brand} {order.vehicle.model} · {order.customer.name}</p>
           </div>
           <Badge value={status} />
@@ -1747,196 +1736,6 @@ function MechanicJobCard({
         </div>
       </div>
     </article>
-  );
-}
-
-function CheckInScreen({
-  data,
-  checkedInVehicles,
-  onCheckIn,
-  onCreate
-}: {
-  data: AppData;
-  checkedInVehicles: Record<string, boolean>;
-  onCheckIn: (vehicleId: string) => void;
-  onCreate: () => void;
-}) {
-  const [selectedVehicleId, setSelectedVehicleId] = useState(data.vehicles[0]?.id ?? "");
-  const [damageNote, setDamageNote] = useState("Kratzer / Dellen bei Annahme dokumentieren.");
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const selectedVehicle = data.vehicles.find((vehicle) => vehicle.id === selectedVehicleId) ?? data.vehicles[0];
-  const appointment = data.appointments.find((item) => item.vehicle.id === selectedVehicle?.id);
-
-  const handlePhoto = (file?: File) => {
-    if (!file) {
-      setPhotoPreview(null);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => setPhotoPreview(String(reader.result));
-    reader.readAsDataURL(file);
-  };
-
-  if (!selectedVehicle) {
-    return (
-      <EmptyState
-        icon={PenLine}
-        title="Check-in bereit, aber noch kein Fahrzeug vorhanden"
-        description="Legen Sie zuerst ein echtes Kundenfahrzeug an. Danach kann die Annahme mit Unterschrift und Schadenfoto durchgeführt werden."
-        action="Neues Fahrzeug hinzufügen"
-        onAction={onCreate}
-      />
-    );
-  }
-
-  return (
-    <div className="space-y-5">
-      <section className="animated-enter premium-card rounded-md p-4 sm:p-5">
-        <div className="card-body grid gap-5 xl:grid-cols-[1fr_420px] xl:items-center">
-          <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-md border border-signal/20 bg-signal/10 px-3 py-1 text-xs font-black uppercase tracking-[0.16em] text-signal">
-              <PenLine className="h-3.5 w-3.5" />
-              Digitaler Fahrzeug Check-in
-            </div>
-            <h2 className="text-3xl font-black tracking-tight sm:text-5xl">{selectedVehicle.licensePlate}</h2>
-            <p className="mt-3 text-sm leading-6 text-steel">
-              {selectedVehicle.brand} {selectedVehicle.model} · {selectedVehicle.customer?.name ?? "Kunde offen"} · {number.format(selectedVehicle.mileage)} km
-            </p>
-          </div>
-          <div className="grid gap-3">
-            <button
-              onClick={() => onCheckIn(selectedVehicle.id)}
-              className={clsx(
-                "touch-button rounded-md px-5 py-5 text-left text-lg font-black shadow-lg transition hover:-translate-y-0.5",
-                checkedInVehicles[selectedVehicle.id]
-                  ? "bg-emerald-600 text-white shadow-emerald-600/20"
-                  : "bg-ink text-white shadow-ink/20 hover:bg-signal dark:bg-white dark:text-ink"
-              )}
-            >
-              <CheckCircle2 className="mb-3 h-7 w-7" />
-              {checkedInVehicles[selectedVehicle.id] ? "Fahrzeug eingecheckt" : "Ein-Klick Check-in"}
-            </button>
-            <div className="grid grid-cols-2 gap-3">
-              <TouchAction icon={Camera} label="Schadenfoto" onClick={() => document.getElementById("damage-photo")?.click()} />
-              <TouchAction icon={ClipboardList} label="Auftrag öffnen" onClick={() => undefined} />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="grid gap-5 xl:grid-cols-[380px_1fr]">
-        <Panel title="Fahrzeug wählen" action="Annahme">
-          <div className="space-y-2">
-            {data.vehicles.map((vehicle) => (
-              <button
-                key={vehicle.id}
-                onClick={() => setSelectedVehicleId(vehicle.id)}
-                className={clsx(
-                  "touch-button w-full rounded-md border p-3 text-left transition hover:-translate-y-0.5",
-                  selectedVehicle.id === vehicle.id
-                    ? "border-signal bg-signal text-white shadow-lg shadow-signal/20"
-                    : "border-slate-200 bg-white/70 hover:border-signal dark:border-white/10 dark:bg-white/5"
-                )}
-              >
-                <div className="font-black">{vehicle.licensePlate}</div>
-                <div className={clsx("text-sm", selectedVehicle.id === vehicle.id ? "text-white/80" : "text-steel")}>
-                  {vehicle.brand} {vehicle.model}
-                </div>
-              </button>
-            ))}
-          </div>
-        </Panel>
-
-        <div className="grid gap-5 xl:grid-cols-2">
-          <Panel title="Annahmedaten" action={appointment ? formatTime(appointment.startsAt) : "ohne Termin"}>
-            <div className="space-y-3">
-              <Info label="Kunde" value={selectedVehicle.customer?.name ?? "-"} strong />
-              <Info label="Telefon" value={selectedVehicle.customer?.phone ?? "-"} />
-              <Info label="VIN" value={selectedVehicle.vin ?? "-"} />
-              <Info label="Kilometer" value={`${number.format(selectedVehicle.mileage)} km`} />
-              <textarea
-                value={damageNote}
-                onChange={(event) => setDamageNote(event.target.value)}
-                className="min-h-[126px] w-full rounded-md border border-slate-200 bg-white/70 p-3 text-sm font-semibold outline-none transition focus:border-signal focus:ring-2 focus:ring-signal/10 dark:border-white/10 dark:bg-white/5"
-              />
-            </div>
-          </Panel>
-
-          <Panel title="Schadenfoto" action="Upload">
-            <input id="damage-photo" className="hidden" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" onChange={(event) => handlePhoto(event.target.files?.[0])} />
-            <button
-              onClick={() => document.getElementById("damage-photo")?.click()}
-              className="touch-button flex min-h-[240px] w-full items-center justify-center rounded-md border border-dashed border-slate-300 bg-white/60 text-center text-sm font-black transition hover:border-signal hover:text-signal dark:border-white/15 dark:bg-white/5"
-            >
-              {photoPreview ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={photoPreview} alt="Schadenfoto Vorschau" className="h-full max-h-[320px] w-full rounded-md object-cover" />
-              ) : (
-                <span>
-                  <Camera className="mx-auto mb-3 h-8 w-8" />
-                  Foto aufnehmen oder hochladen
-                </span>
-              )}
-            </button>
-          </Panel>
-        </div>
-      </div>
-
-      <Panel title="Kundenunterschrift" action="Touch Signatur">
-        <SignaturePad />
-      </Panel>
-    </div>
-  );
-}
-
-function SignaturePad() {
-  const [points, setPoints] = useState<{ x: number; y: number }[]>([]);
-  const [drawing, setDrawing] = useState(false);
-
-  const addPoint = (event: PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    setPoints((current) => [...current, { x: event.clientX - box.left, y: event.clientY - box.top }]);
-  };
-
-  return (
-    <div>
-      <div
-        className="signature-pad relative h-[220px] touch-none rounded-md border border-slate-200 bg-white/75 dark:border-white/10 dark:bg-white/5"
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          setDrawing(true);
-          addPoint(event);
-        }}
-        onPointerMove={(event) => drawing && addPoint(event)}
-        onPointerUp={() => setDrawing(false)}
-        onPointerLeave={() => setDrawing(false)}
-      >
-        <svg className="absolute inset-0 h-full w-full">
-          <polyline
-            points={points.map((point) => `${point.x},${point.y}`).join(" ")}
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="3"
-            className="text-ink dark:text-white"
-          />
-        </svg>
-        {points.length === 0 && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm font-black uppercase tracking-[0.16em] text-steel">
-            Hier unterschreiben
-          </div>
-        )}
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button onClick={() => setPoints([])} className="touch-button rounded-md border border-slate-200 px-4 py-3 text-sm font-black transition hover:border-signal hover:text-signal dark:border-white/10">
-          Löschen
-        </button>
-        <button className="touch-button rounded-md bg-ink px-4 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">
-          Signatur bestätigen
-        </button>
-      </div>
-    </div>
   );
 }
 

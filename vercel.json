@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "fix/pre-launch-hardening": false
+      "fix/pre-launch-hardening": false,
+      "fix/production-workflow": false
     }
   }
 }

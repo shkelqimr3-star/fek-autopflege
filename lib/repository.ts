@@ -91,7 +91,7 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
           weekendAvailability: true
         },
         metrics: {
-          openWorkOrders: workOrders.filter((order: any) => !["BEZAHLT", "ABGEHOLT"].includes(order.status)).length,
+          openWorkOrders: workOrders.filter((order: any) => !["FERTIG", "BEZAHLT", "ABGEHOLT"].includes(order.status)).length,
           completedToday,
           monthlyRevenue,
           workshopVehicles
