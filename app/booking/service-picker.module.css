@@ -1,0 +1,24 @@
+.category{min-width:0}
+.category>button{width:100%}
+.chevron,.chevronOpen{margin-left:auto;flex-shrink:0;transition:transform .2s}
+.chevronOpen{transform:rotate(180deg)}
+.details{padding:12px;margin:6px 0 0;background:#101010;border:1px solid #383838;border-radius:9px}
+.details[hidden]{display:none}
+.details:not([hidden]){display:grid;gap:13px}
+.group{min-width:0}
+.group h3{font-size:13px;font-weight:750;color:#c8c8c8;margin:0 0 7px}
+.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.details button{width:100%;min-height:45px;padding:9px 10px;font-size:13px;line-height:1.3;justify-content:space-between;gap:5px;background:#1f1f1f;overflow-wrap:anywhere}
+.details button svg{flex-shrink:0;color:#fff}
+.details button:global(.selected){border-color:#f05b66;background:#4b2228;color:#fff}
+.selected{display:flex;align-items:center;gap:6px;color:#ddd;font-size:13px;flex-wrap:wrap;padding:6px 0}
+.selected svg{color:#8fdbac;flex-shrink:0}
+@media(max-width:350px){.options{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.chevron,.chevronOpen{transition:none}}
+
+.details button{display:grid;grid-template-columns:20px minmax(0,1fr) 15px;gap:7px;min-height:48px}
+.details button .serviceIcon{width:19px;height:19px;color:#ef9298}
+.serviceLabel{min-width:0;overflow-wrap:anywhere}
+.serviceCheck{display:grid;place-items:center;width:15px;height:15px}
+.details button:global(.selected) .serviceIcon{color:#fff}
+@media(max-width:400px){.details button{grid-template-columns:17px minmax(0,1fr) 13px;padding:8px 7px;gap:5px;font-size:12px}.details button .serviceIcon{width:17px;height:17px}.serviceCheck,.serviceCheck svg{width:13px;height:13px}}

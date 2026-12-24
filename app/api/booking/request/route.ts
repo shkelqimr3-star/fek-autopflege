@@ -1,3 +1,4 @@
+import { isBookingService } from "@/lib/booking-services";
 import { berlinBookingDate } from "@/lib/booking-time";
 import { boundedJson, rateLimit, clientKey, requestError, RequestError } from "@/lib/request-security";
 import { NextResponse } from "next/server";
@@ -5,26 +6,6 @@ import { getDb } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const serviceTypes = new Set([
-  "Fahrzeugpolitur",
-  "Keramikversiegelung",
-  "KFZ-Service",
-  "Ölwechsel",
-  "Reifenwechsel",
-  "Bremsen",
-  "Batterie",
-  "Klimaanlage",
-  "Fehlerdiagnose",
-  "Ölservice",
-  "Bremsen",
-  "Diagnose",
-  "Inspektion",
-  "TÜV Vorbereitung",
-  "Reifenwechsel",
-  "Klimaservice",
-  "Sonstiges"
-]);
 
 export async function POST(request: Request) {
   try {
@@ -34,7 +15,7 @@ export async function POST(request: Request) {
   for(const [key,max] of Object.entries(limits))if(body[key]!==undefined&&(typeof body[key]!=="string"||body[key].length>max))throw new RequestError("Ungültiges Feld: "+key);
   if(!/^[+0-9 ()/-]{6,40}$/.test(body.phone||"") || (body.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)))throw new RequestError("Ungültige Kontaktdaten.");
   const preferredDate=berlinBookingDate(body.preferredDate||"",body.preferredTime||"");
-  if(!serviceTypes.has(body.serviceType)||!preferredDate)throw new RequestError("Ungültiger Termin oder Service. Bitte eine eindeutige Uhrzeit wählen.");
+  if(!isBookingService(body.serviceType)||!preferredDate)throw new RequestError("Ungültiger Termin oder Service. Bitte eine eindeutige Uhrzeit wählen.");
   if(preferredDate.getTime()<=Date.now())throw new RequestError("Bitte einen Termin in der Zukunft wählen.");
   if(!Number.isSafeInteger(Number(body.mileage||0))||Number(body.mileage||0)<0||Number(body.mileage||0)>2000000)throw new RequestError("Ungültiger Kilometerstand.");
   if(body.photos?.length)throw new RequestError("Fotos werden nicht über öffentliche Formulare angenommen.");
@@ -49,7 +30,7 @@ export async function POST(request: Request) {
   let db: any;
   try {
     db = getDb();
-    const serviceType = serviceTypes.has(body.serviceType) ? body.serviceType : "Sonstiges";
+    const serviceType = body.serviceType;
     const bookingRequest = await db.portalRequest.create({
       data: {
         customerName: String(body.customerName || "").trim(),

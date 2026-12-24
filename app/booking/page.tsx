@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, CircleHelp, Sparkles, ShieldCheck, Send, Wrench, Phone, MessageCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Check, CheckCircle2, CircleHelp, Sparkles, ShieldCheck, Send, Wrench, Phone, MessageCircle } from "lucide-react";
 import Link from "next/link";
+import { isWorkshopService, normalizeBookingService, workshopServiceGroups } from "@/lib/booking-services";
+import { WorkshopServiceIcon } from "@/components/workshop-service-icon";
+import styles from "./service-picker.module.css";
 
 const services = [
   { label: "Fahrzeugpolitur", icon: Sparkles, description: "Lackpflege und neuer Glanz" },
@@ -17,6 +20,7 @@ type Details = typeof initial;
 export default function BookingPage() {
   const [values, setValues] = useState(initial);
   const [step, setStep] = useState(0);
+  const [workshopOpen, setWorkshopOpen] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,8 +29,8 @@ export default function BookingPage() {
   const changedStep = useRef(false);
   const [today, setToday] = useState("");
   useEffect(() => {
-    const service = new URLSearchParams(location.search).get("service");
-    if (service && services.some(s => s.label === service)) setValues(v => ({...v, serviceType: service}));
+    const service = normalizeBookingService(new URLSearchParams(location.search).get("service"));
+    if (service) { setValues(v => ({...v, serviceType: service})); setWorkshopOpen(isWorkshopService(service)); }
     setToday(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()));
   }, []);
   useEffect(() => {
@@ -36,6 +40,13 @@ export default function BookingPage() {
     }
   }, [step, done]);
   const update = <K extends keyof Details>(key: K, value: Details[K]) => setValues(v => ({...v, [key]:value}));
+  const selectService = (label: string) => { update("serviceType", label); setError(""); };
+  const selectCategory = (label: string) => {
+    if (label === "KFZ-Service") {
+      if (!isWorkshopService(values.serviceType)) selectService(label);
+      setWorkshopOpen(open => !open);
+    } else { selectService(label); setWorkshopOpen(false); }
+  };
   const go = (n: number) => { changedStep.current = true; setStep(n); setError(""); };
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -75,7 +86,23 @@ export default function BookingPage() {
           <form onSubmit={submit} className="fek-book-card">
             <div className="fek-step" key={step}>
               <h2 tabIndex={-1} ref={heading}>{["Welche Leistung benötigen Sie?", "Ihr Fahrzeug und Wunschtermin", "Wie erreichen wir Sie?"][step]}</h2>
-              {step===0 && <div className="fek-service-options" role="group" aria-label="Leistung auswählen">{services.map(({label,description,icon:Icon})=><button type="button" key={label} className={values.serviceType===label?"selected":""} aria-pressed={values.serviceType===label} onClick={()=>{update("serviceType",label);setError("");}}><Icon className="fek-option-icon" size={25}/><span><strong>{label}</strong><small>{description}</small></span><span className="fek-radio-mark">{values.serviceType===label&&<Check size={16}/>}</span></button>)}</div>}
+              {step===0 && <div className="fek-service-options" role="group" aria-label="Leistung auswählen">
+                {services.map(({label,description,icon:Icon}) => {
+                  const workshop = label === "KFZ-Service";
+                  const active = workshop ? isWorkshopService(values.serviceType) : values.serviceType === label;
+                  return <div key={label} className={styles.category}>
+                    <button type="button" className={active?"selected":""} {...(workshop ? { "aria-expanded": workshopOpen, "aria-controls": "workshop-services" } : { "aria-pressed": active })} onClick={()=>selectCategory(label)}>
+                      <Icon className="fek-option-icon" size={25}/><span><strong>{label}</strong><small>{workshop && active && values.serviceType !== label ? values.serviceType : description}</small></span>
+                      {workshop ? <ChevronDown className={workshopOpen?styles.chevronOpen:styles.chevron} size={22} aria-hidden="true"/> : <span className="fek-radio-mark">{active&&<Check size={16}/>}</span>}
+                    </button>
+                    {workshop && <div id="workshop-services" className={styles.details} hidden={!workshopOpen}>
+                      <button type="button" className={values.serviceType === "KFZ-Service" ? "selected" : ""} aria-pressed={values.serviceType === "KFZ-Service"} onClick={()=>selectService("KFZ-Service")}><WorkshopServiceIcon service="KFZ-Service" className={styles.serviceIcon}/><span className={styles.serviceLabel}>Allgemeiner KFZ-Service</span><span className={styles.serviceCheck}>{values.serviceType === "KFZ-Service" && <Check size={15} aria-hidden="true"/>}</span></button>
+                      {workshopServiceGroups.map(group=><div key={group.title} className={styles.group}><h3>{group.title}</h3><div className={styles.options}>{group.services.map(service=><button type="button" key={service} className={values.serviceType===service?"selected":""} aria-pressed={values.serviceType===service} onClick={()=>selectService(service)}><WorkshopServiceIcon service={service} className={styles.serviceIcon}/><span className={styles.serviceLabel}>{service}</span><span className={styles.serviceCheck}>{values.serviceType===service&&<Check size={15} aria-hidden="true"/>}</span></button>)}</div></div>)}
+                    </div>}
+                  </div>
+                })}
+                {values.serviceType && <p className={styles.selected}><CheckCircle2 size={17}/> Ausgewählt: <strong>{values.serviceType}</strong></p>}
+              </div>}
               {step===1 && <div className="fek-book-fields">
                 {field("vehicleBrand","Marke","text",true,undefined,"z. B. Audi")}
                 {field("vehicleModel","Modell","text",true,undefined,"z. B. A3")}
