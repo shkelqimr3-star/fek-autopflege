@@ -192,3 +192,27 @@ test("dashboard Berlin day bounds span 23/25 hours at DST change",()=>{
   assert.equal((spring.end.getTime()-spring.start.getTime())/3600000,23);
   assert.equal((autumn.end.getTime()-autumn.start.getTime())/3600000,25);
 });
+
+test("every advertised workshop service is accepted and stored verbatim; unknown services are rejected",async()=>{
+  reset();
+  const {POST}=await import("../app/api/booking/request/route");
+  const {workshopServices, normalizeBookingService, bookingServiceHref}=await import("../lib/booking-services");
+  const values={...requestFixture,preferredDate:"2031-07-15",preferredTime:"12:00"};
+  const post=(serviceType:string)=>POST(request("POST","/api/booking/request",{...values,serviceType}));
+  assert.equal(new Set(workshopServices).size,workshopServices.length);
+  for(const service of workshopServices){
+    assert.equal((await post(service)).status,200,service);
+    assert.equal(state.publicRequests.at(-1).serviceType,service);
+    assert.equal(new URL(bookingServiceHref(service),"http://localhost").searchParams.get("service"),service);
+    assert.equal(normalizeBookingService(service),service);
+  }
+  for(const alias of ["Ölservice","Diagnose","Klimaanlage","TÜV Vorbereitung"])assert.equal((await post(alias)).status,200);
+  assert.equal((await post("unknown-service")).status,400);
+  assert.equal(state.publicRequests.length,workshopServices.length+4);
+});
+test("specific workshop service remains the appointment title and work order complaint",async()=>{
+  reset();state.booking.serviceType="Steuerkettenwechsel";
+  assert.equal((await patch("convert")).status,200);
+  assert.equal(state.appointments[0].title,"Steuerkettenwechsel");
+  assert.equal(state.orders[0].customerComplaint,"Steuerkettenwechsel - Test");
+});

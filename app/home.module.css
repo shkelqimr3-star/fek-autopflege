@@ -110,3 +110,19 @@
 }
 @media(max-width:350px){.wordmark>span{font-size:8px}.headerCall span{display:none}.headerCall{width:44px;justify-content:center}.heroActions .primary,.heroActions .secondary{flex:1 1 100%}.serviceCard{grid-template-columns:79px 1fr}.serviceBody{padding:13px}}
 @media(prefers-reduced-motion:reduce){.home *,.home *::before,.home *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.home :global(.fek-motion-pending){opacity:1!important;transform:none!important}}
+
+/* Detailed workshop request catalog — links share the booking allowlist. */
+.workshopCatalog{margin-top:30px;padding:24px;border:1px solid #d5d6d5;border-radius:12px;background:#fff;scroll-margin-top:96px}
+.catalogHead{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:23px}
+.catalogHead h3{font-size:clamp(23px,3vw,31px);font-weight:820;letter-spacing:-.04em}
+.catalogHead p{color:#575b61;font-size:14px;margin-top:5px;line-height:1.55}
+.catalogGeneral{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;min-height:44px;font-weight:750;font-size:14px;color:#a91e2a}
+.catalogGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.catalogGroup{min-width:0}
+.catalogGroup h4{font-weight:750;font-size:15px;line-height:1.35;color:#111318;margin:0 0 9px;min-height:40px;display:flex;align-items:center}
+.catalogGroup ul{display:grid;gap:6px;list-style:none;padding:0}
+.catalogGroup li a{display:flex;align-items:center;justify-content:space-between;gap:7px;min-height:43px;padding:9px 10px;background:#f4f4f3;border:1px solid #e0e0df;border-radius:5px;color:#26272a;font-size:14px;line-height:1.3;font-weight:650;transition:background .2s,border .2s}
+.catalogGroup li a svg{flex-shrink:0;color:#a91e2a}
+.catalogGroup li a:hover{background:#fff3f3;border-color:#e98a91}
+@media(max-width:1000px){.catalogGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.workshopCatalog{padding:18px 14px;margin-top:18px;scroll-margin-top:78px}.catalogHead{display:block;margin-bottom:12px}.catalogHead h3{font-size:23px}.catalogHead p{font-size:13px}.catalogGeneral{font-size:13px;margin-top:7px}.catalogGrid{grid-template-columns:1fr;gap:18px}.catalogGroup h4{min-height:0;font-size:14px;margin-bottom:8px}.catalogGroup ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.catalogGroup li a{min-height:46px;font-size:12px;padding:9px 8px;overflow-wrap:anywhere}.catalogGroup li a svg{width:13px}}

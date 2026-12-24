@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, Sparkles, ShieldCheck, Wrench, MapPin, Phone, Mail, MessageCircle, CalendarDays, LayoutGrid, ClipboardCheck, CheckCircle2 } from "lucide-react";
 import { HomeMotion } from "@/components/home-motion";
 import styles from "./home.module.css";
+import { bookingServiceHref, workshopServiceGroups } from "@/lib/booking-services";
 
 const whatsapp = "https://wa.me/4915168809303";
 const phone = "tel:+4915168809303";
@@ -67,10 +68,16 @@ export default function Home() {
                 <div className={`${styles.serviceVisual} ${styles[style]}`} aria-hidden="true"><div className={styles.orbit}/><Icon size={64} strokeWidth={1.25}/></div>
                 <div className={styles.serviceBody}>
                   <h3>{title}</h3><p>{desc}</p>
-                  <Link href={"/booking?service="+encodeURIComponent(title)} className={styles.cardLink}>Termin anfragen <ArrowRight size={18}/></Link>
+                  {title === "KFZ-Service" ? <a href="#kfz-leistungen" className={styles.cardLink}>Leistung auswählen <ArrowRight size={18}/></a> : <Link href={bookingServiceHref(title)} className={styles.cardLink}>Termin anfragen <ArrowRight size={18}/></Link>}
                 </div>
               </article>
             ))}
+          </div>
+          <div id="kfz-leistungen" className={styles.workshopCatalog} data-home-reveal>
+            <div className={styles.catalogHead}><div><h3>KFZ-Service im Detail</h3><p>Wählen Sie Ihr Anliegen. Wir bestätigen die Möglichkeiten und den Termin persönlich.</p></div><Link href={bookingServiceHref("KFZ-Service")} className={styles.catalogGeneral}>Allgemeine Anfrage <ArrowRight size={17}/></Link></div>
+            <div className={styles.catalogGrid}>
+              {workshopServiceGroups.map(group=><div key={group.title} className={styles.catalogGroup}><h4>{group.title}</h4><ul>{group.services.map(service=><li key={service}><Link href={bookingServiceHref(service)}>{service}<ArrowRight size={16} aria-hidden="true"/></Link></li>)}</ul></div>)}
+            </div>
           </div>
         </div>
       </section>
