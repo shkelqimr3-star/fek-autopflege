@@ -5,6 +5,8 @@ import { getDb } from "@/lib/db";
 import { storedBookingDate } from "@/lib/booking-time";
 import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED } from "@/lib/online-request";
 import { reminderWindow } from "@/lib/availability";
+import type { BookingRequest } from "@/lib/workshop-types";
+type RawRequest = Omit<BookingRequest,"preferredDate"|"createdAt"> & {preferredDate:Date|null;createdAt:Date};
 import { requestError } from "@/lib/request-security";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -24,7 +26,7 @@ export async function GET() {
       db.reminder.count({where:{done:false,dueAt:{lt:today}}}),
       db.reminder.count({where:{done:false,dueAt:{gte:today,lt:end}}})
     ]);
-    const requests=[...pending,...recent,...quoteHistory].map(r=>({...r,preferredDate:storedBookingDate(r.preferredDate,r.preferredTime)?.toISOString()??null}));
-    return NextResponse.json({appointments:pending.filter(r=>r.status==="ANGEFRAGT").length,quotes:pending.filter(r=>r.status===QUOTE_PENDING).length,requests,overdue,upcoming},{headers:{"Cache-Control":"private, no-store"}});
+    const requests=[...pending,...recent,...quoteHistory].map((r:RawRequest)=>({...r,preferredDate:storedBookingDate(r.preferredDate,r.preferredTime)?.toISOString()??null}));
+    return NextResponse.json({appointments:pending.filter((r:RawRequest)=>r.status==="ANGEFRAGT").length,quotes:pending.filter((r:RawRequest)=>r.status===QUOTE_PENDING).length,requests,overdue,upcoming},{headers:{"Cache-Control":"private, no-store"}});
   }catch(e){return requestError(e);}
 }
