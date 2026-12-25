@@ -464,3 +464,32 @@ html{scroll-behavior:smooth}
 .fek-stock-panel,.fek-stock-toolbar>div,.fek-workflow-row>div,.fek-due-card,.fek-module-content{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .fek-action{max-width:100%}
 @media(max-width:640px){.fek-stock-toolbar>.fek-action{white-space:normal}.fek-admin-main .fek-form-label input{width:100%}.fek-admin-main .fek-edit-input{max-width:100%}}
+
+/* Mobile viewport containment: keep the document still horizontally while
+   preserving sticky headers, vertical scrolling and intentional inner scrollers. */
+@media(max-width:1023px){
+ html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-x:none}
+ @supports(overflow:clip){html,body{overflow-x:clip}}
+ .fek-admin,.fek-admin-main,.fek-module-content,.fek-admin-header,.fek-create-overlay,.fek-create-dialog,
+ .fek-book,.fek-site,#fek-public-home{min-width:0;max-width:100%}
+ .fek-admin>div.grid{grid-template-columns:minmax(0,1fr)}
+ .fek-admin .grid>*,.fek-admin .flex>*,
+ .fek-book .fek-book-grid>*,.fek-book .fek-book-fields>*,
+ #fek-public-home .grid>*,#fek-public-home .flex>*{min-width:0}
+ .fek-admin-main,.fek-create-dialog,.fek-book{overflow-wrap:anywhere}
+ .fek-admin-main :is(button,a),.fek-create-dialog :is(button,a){max-width:100%}
+ .fek-admin-main :is(input,select,textarea),.fek-create-dialog :is(input,select,textarea),
+ .fek-book :is(input,select,textarea){min-width:0;max-width:100%}
+ .fek-admin .fek-action{white-space:normal}
+ .fek-admin .fek-week-grid{min-width:0;max-width:100%;overscroll-behavior-x:contain}
+ .fek-admin :is(img,video,canvas),.fek-book :is(img,video,canvas){max-width:100%}
+}
+@media(max-width:640px){
+ .fek-admin-header>button{flex-shrink:0}
+ .fek-stock-search{min-width:0;width:100%}
+ .fek-stock-row,.fek-purchase-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fek-stock-tabs{flex-wrap:wrap}
+ .fek-book-grid,.fek-hero,.fek-contact,.fek-service-grid{grid-template-columns:minmax(0,1fr)}
+ .fek-create-overlay{grid-template-columns:minmax(0,1fr)}
+ .fek-create-dialog{width:100%;min-width:0;max-width:100%}
+}
