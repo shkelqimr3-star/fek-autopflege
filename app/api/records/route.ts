@@ -385,11 +385,13 @@ export async function DELETE(request: Request) {
   try {
     if (kind === "customer") {
       await db.$transaction(async(tx:any)=>{
+        if(await tx.vehicleServiceEntry.count({where:{vehicle:{customerId:id}}}))invalid("Kunde besitzt eine Servicehistorie und kann nicht gelöscht werden.");
         if(await tx.workOrder.count({where:{customerId:id}})||await tx.invoice.count({where:{customerId:id}}))invalid("Kunde besitzt Aufträge oder Belege und kann nicht gelöscht werden.");
         await tx.customer.delete({where:{id}});
       },{isolationLevel:"Serializable"});
     }
     if (kind === "vehicle") {
+      if(await db.vehicleServiceEntry.count({where:{vehicleId:id}}))invalid("Fahrzeug besitzt eine Servicehistorie und kann nicht gelöscht werden.");
       if(await db.workOrder.count({where:{vehicleId:id}}))invalid("Fahrzeug besitzt Aufträge und kann nicht gelöscht werden.");
       await db.vehicle.delete({where:{id}});
     }

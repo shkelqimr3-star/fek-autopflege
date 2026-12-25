@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS "VehicleServiceEntry" ("id" TEXT PRIMARY KEY, "vehicleId" TEXT NOT NULL REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE, "serviceDate" TEXT NOT NULL, "category" TEXT NOT NULL, "mileage" INTEGER CHECK ("mileage">=0 AND "mileage"<=10000000), "workshop" TEXT, "description" TEXT NOT NULL, "createdBy" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS "VehicleServiceEntry_vehicleId_serviceDate_idx" ON "VehicleServiceEntry"("vehicleId","serviceDate");
