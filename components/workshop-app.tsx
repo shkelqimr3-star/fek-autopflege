@@ -513,7 +513,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
             {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
             {active === "orders" && <WorkshopOrders initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
             {active === "billing" && <BillingWorkspace invoicingEnabled={appData.invoicingEnabled} invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
-            {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={() => openCreate("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
+            {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={sku => openCreate("part",{sku})} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
             {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}
             {active === "reports" && <FinancialReports data={appData}/>}
@@ -793,7 +793,7 @@ function EmptyState({
   );
 }
 
-type CreateContext={invoiceType?:DocumentKind;customerId?:string;vehicleId?:string;startsAt?:string};
+type CreateContext={invoiceType?:DocumentKind;customerId?:string;vehicleId?:string;startsAt?:string;sku?:string};
 function CreateDialog({
   defaults,
   data,
@@ -877,7 +877,7 @@ function CreateDialog({
       title: "Neues Teil anlegen",
       fields: [
         { name: "name", label: "Teilename" },
-        { name: "sku", label: "SKU" },
+        { name: "sku", label: "Artikelnummer / Barcode" },
         { name: "quantity", label: "Bestand", type: "number" },
         { name: "purchasePrice", label: "Einkaufspreis", type: "number" },
         { name: "sellingPrice", label: "Verkaufspreis (€)", type: "number" },
@@ -941,7 +941,7 @@ function CreateDialog({
             {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{displayPlate(v.licensePlate)} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
             {current.fields.map((field) => (
               <label key={field.name} className="text-sm font-bold text-steel">{field.label}
-                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&!["year","powerKw","displacementCc"].includes(field.name)?0:undefined} required={["name","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
+                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="sku"?defaults.sku:field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&!["year","powerKw","displacementCc"].includes(field.name)?0:undefined} required={["name","sku","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
               </label>
             ))}
             {kind==="customer"&&<label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="gdprConsent"/> DSGVO-Einwilligung wurde erteilt</label>}
