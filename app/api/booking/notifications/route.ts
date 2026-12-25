@@ -6,7 +6,7 @@ import { storedBookingDate } from "@/lib/booking-time";
 import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED } from "@/lib/online-request";
 import { reminderWindow } from "@/lib/availability";
 import type { BookingRequest } from "@/lib/workshop-types";
-type RawRequest = Omit<BookingRequest,"preferredDate"|"createdAt"> & {preferredDate:Date|null;createdAt:Date};
+type RawRequest = Omit<BookingRequest,"preferredDate"|"preferredTime"|"createdAt"> & {preferredDate:Date|null;preferredTime:string|null;createdAt:Date};
 import { requestError } from "@/lib/request-security";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
