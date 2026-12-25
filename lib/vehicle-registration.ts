@@ -38,6 +38,14 @@ function candidate(key:RegistrationKey,raw:string):string|undefined {
   case "typeVariant":return /^[A-Z0-9][A-Z0-9 /._-]{0,59}$/i.test(v)&&!/^(Typ|Variante|Version)\b/i.test(v)?v:undefined;
   }
 }
+// Explicit user-selected field: validate only the cropped value, never infer a
+// field from unrelated words or repair ambiguous OCR characters.
+export function parseSelectedRegistrationField(key:RegistrationKey,text:string):RegistrationFields{
+ const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(lines.length!==1)return {};
+ const value=candidate(key,lines[0]);
+ return value?{[key]:value}:{};
+}
 function normalizeCode(raw:string){return raw.replace(/[^A-Z0-9]/gi,"").toUpperCase().replace(/^P2P4$/,"P2");}
 export function parseRegistrationText(text:string):RegistrationFields {
   const lines=text.replace(/\r/g,"").split("\n").map(line=>line.trim()).filter(Boolean);

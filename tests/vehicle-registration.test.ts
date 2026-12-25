@@ -25,3 +25,11 @@ test("reads separated registration cells independent of OCR line order",()=>{
  assert.deepEqual(parseRegistrationLayout(words),{hsn:"0603",tsn:"BQY00000",brand:"VOLKSWAGEN",model:"GOLF",vin:"WVWZZZ1KZ8W123456"});
 });
 test("omits disagreement rather than overwriting a field",()=>assert.deepEqual(mergeRegistrationFields({brand:"AUDI",hsn:"0603"},{brand:"VW",model:"GOLF"}),{hsn:"0603",model:"GOLF"}));
+import {parseSelectedRegistrationField} from "../lib/vehicle-registration";
+test("validates a user-selected single field without guessing",()=>{
+ assert.deepEqual(parseSelectedRegistrationField("hsn","0603\n"),{hsn:"0603"});
+ assert.deepEqual(parseSelectedRegistrationField("hsn","6O03"),{});
+ assert.deepEqual(parseSelectedRegistrationField("vin","WVWZZZ1KZ8W123456"),{vin:"WVWZZZ1KZ8W123456"});
+ assert.deepEqual(parseSelectedRegistrationField("vin","WVWZZZ1KZ8W12345"),{});
+ assert.deepEqual(parseSelectedRegistrationField("hsn","0603\n1234"),{});
+});
