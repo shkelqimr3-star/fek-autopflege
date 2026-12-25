@@ -28,7 +28,7 @@ export function WorkshopAdminAlerts({requests,onSnapshot,onRequests,onReminders}
         const ids=pendingRequestIds(next.requests);
         const added=newlyPending(last.current,ids);
         last.current=ids;
-        setUnread(current=>[...new Set([...current.filter(id=>ids.has(id)),...added])]);
+        setUnread(current=>Array.from(new Set<string>([...current.filter(id=>ids.has(id)),...added])));
         setSnapshot(next);setStale(false);
       }catch{if(!controller.signal.aborted)setStale(true);}
       finally{busy=false;}
