@@ -44,6 +44,7 @@ import { CheckIn } from "@/components/check-in";
 import { PasswordChange } from "@/components/password-change";
 import { WorkshopOrders } from "@/components/workshop-orders";
 import { localDateTime } from "@/lib/workshop-workflow";
+import { VehicleVinLookup } from "@/components/vehicle-vin-lookup";
 import { VehicleRegistrationScan } from "@/components/vehicle-registration-scan";
 import { applyRegistrationToForm } from "@/lib/vehicle-registration";
 import { RecordEditor, type EditorField } from "@/components/record-editor";
@@ -934,7 +935,7 @@ function CreateDialog({
               <X className="h-5 w-5" />
             </button>
           </div>
-          {kind==="vehicle"&&<VehicleRegistrationScan onApply={values=>applyRegistrationToForm(formRef.current,values)}/>}
+          {kind==="vehicle"&&<><VehicleVinLookup onApply={values=>applyRegistrationToForm(formRef.current,values)}/><details className="mb-4"><summary className="cursor-pointer text-sm font-bold">Alternativ: Fahrzeugschein fotografieren</summary><div className="mt-2"><VehicleRegistrationScan onApply={values=>applyRegistrationToForm(formRef.current,values)}/></div></details></>}
           <div className="grid gap-3 sm:grid-cols-2">
             {needsCustomer && <label className="text-sm font-bold text-steel sm:col-span-2">Kunde auswählen<select className={inputClass} name="customerId" required value={customerId} onChange={e=>{setCustomerId(e.target.value);setVehicleId("");}}><option value="">Bitte auswählen</option>{data.customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone||"ohne Telefon"}</option>)}</select>{!data.customers.length&&<small>Bitte zuerst einen Kunden anlegen.</small>}</label>}
             {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{displayPlate(v.licensePlate)} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
