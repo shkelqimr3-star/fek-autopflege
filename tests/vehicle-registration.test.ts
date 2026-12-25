@@ -15,3 +15,13 @@ test("validates optional fields and retains leading zeroes",()=>{
  assert.deepEqual(registrationDbFields({hsn:"",tsn:"",powerKw:"",firstRegistration:""}),{hsn:null,tsn:null,powerKw:null,firstRegistration:null});
  assert.throws(()=>registrationDbFields({hsn:"6O03"}));assert.throws(()=>registrationDbFields({firstRegistration:"2018-02-31"}));assert.throws(()=>registrationDbFields({powerKw:"-1"}));
 });
+
+import {parseRegistrationLayout,mergeRegistrationFields,type RegistrationWord} from "../lib/vehicle-registration";
+test("reads separated registration cells independent of OCR line order",()=>{
+ const w=(text:string,x:number,y:number,width=75):RegistrationWord=>({text,confidence:95,bbox:{x0:x,y0:y,x1:x+width,y1:y+18}});
+ const words=[w("(2.1)",10,10,40),w("(2.2)",150,10,40),w("(D.1)",10,80,40),w("(D.3)",150,80,40),w("(C.1)",300,80,40),
+ w("0603",10,35),w("BQY00000",150,35,100),w("VOLKSWAGEN",10,105,125),w("GOLF",150,105),w("MUSTERPERSON",300,105,140),
+ w("(E)",10,150,25),w("WVWZZZ1KZ8W123456",10,175,250)];
+ assert.deepEqual(parseRegistrationLayout(words),{hsn:"0603",tsn:"BQY00000",brand:"VOLKSWAGEN",model:"GOLF",vin:"WVWZZZ1KZ8W123456"});
+});
+test("omits disagreement rather than overwriting a field",()=>assert.deepEqual(mergeRegistrationFields({brand:"AUDI",hsn:"0603"},{brand:"VW",model:"GOLF"}),{hsn:"0603",model:"GOLF"}));
