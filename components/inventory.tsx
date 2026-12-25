@@ -5,6 +5,7 @@ import { currency, number } from "@/lib/format";
 import { resolveInventoryCode } from "@/lib/inventory-barcode";
 import { partSearchText, type PartCatalogFields } from "@/lib/part-catalogue";
 import { InventoryBarcodeScanner } from "./inventory-barcode-scanner";
+import { PurchasingWorkspace } from "./purchasing-workspace";
 import { PurchasingPlanner, ArticleUsage } from "./inventory-planning";
 import type { WorkOrder } from "@/lib/workshop-types";
 
@@ -13,9 +14,10 @@ type Mode = "edit" | "in" | "out";
 type Filter = "all" | "low" | "empty" | "available";
 const fmt=(n:number)=>number.format(n);
 const safeCsv=(value:unknown)=>'"'+String(value??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replace(/"/g,'""')+'"';
-export function Inventory({parts,orders,onCreate,onDelete,onUpdate,canDelete}:{parts:Part[];orders:WorkOrder[];onCreate:(sku?:string)=>void;onDelete:(id:string)=>void;onUpdate:(id:string,values:Record<string,string>)=>Promise<void>;canDelete:boolean}){
+export function Inventory({parts,orders,onCreate,onDelete,onUpdate,canDelete,onRefresh}:{parts:Part[];orders:WorkOrder[];onCreate:(sku?:string)=>void;onDelete:(id:string)=>void;onUpdate:(id:string,values:Record<string,string>)=>Promise<void>;canDelete:boolean;onRefresh:()=>Promise<void>}){
  const [query,setQuery]=useState("");
  const [planner,setPlanner]=useState(false);
+ const [purchases,setPurchases]=useState(false);
  const [selectedId,setSelectedId]=useState<string|null>(null);
  const [scanner,setScanner]=useState(false);
  const [scanCode,setScanCode]=useState("");
@@ -64,9 +66,11 @@ export function Inventory({parts,orders,onCreate,onDelete,onUpdate,canDelete}:{p
  {([{label:"Artikel",value:fmt(parts.length),sub:fmt(stock)+" Einheiten",icon:Package},{label:"Lagerwert (EK)",value:pricesVisible?currency.format(value):"–",sub:pricesVisible?"Aktueller Bestand":"Nur Admin",icon:Package},{label:"Niedriger Bestand",value:fmt(low),sub:"Nachbestellen",icon:AlertTriangle},{label:"Nicht verfügbar",value:fmt(empty),sub:"Bestand 0",icon:AlertTriangle}]).map(({label,value,sub,icon:Icon})=><div key={label} className="fek-stock-stat"><div className="flex items-center justify-between gap-1"><span>{label}</span><Icon size={17}/></div><strong>{value}</strong><small>{sub}</small></div>)}
  </div>
  <div className="flex flex-wrap gap-2">
- <button className="fek-action secondary flex-1 sm:flex-none" onClick={()=>{setPlanner(v=>!v);setSelectedId(null)}} aria-expanded={planner}><ShoppingCart size={18}/> Bestellvorschlag ({low+empty})</button>
- <button className="fek-action secondary flex-1 sm:flex-none" onClick={()=>{setScanner(v=>!v);setScanError("");setUnknownCode("");setScanNotice("")}} aria-expanded={scanner}><ScanLine size={18}/> Barcode / Artikelnummer scannen</button>
+ <button className="fek-action secondary flex-1 sm:flex-none" onClick={()=>{setPlanner(v=>!v);setPurchases(false);setSelectedId(null)}} aria-expanded={planner}><ShoppingCart size={18}/> Bestellvorschlag ({low+empty})</button>
+ <button className="fek-action secondary flex-1 sm:flex-none" onClick={()=>{setScanner(v=>!v);setPurchases(false);setScanError("");setUnknownCode("");setScanNotice("")}} aria-expanded={scanner}><ScanLine size={18}/> Barcode / Artikelnummer scannen</button>
+ {canDelete&&<button className="fek-action secondary flex-1 sm:flex-none" onClick={()=>{setPurchases(v=>!v);setPlanner(false);setScanner(false);setSelectedId(null)}} aria-expanded={purchases}><ClipboardList size={18}/> Bestellungen &amp; Lieferanten</button>}
  </div>
+ {purchases&&canDelete&&<PurchasingWorkspace parts={parts} onClose={()=>setPurchases(false)} onStockChanged={onRefresh}/>}
  {scanner&&<form className="fek-stock-panel" onSubmit={scan}>
  <div className="flex flex-wrap items-end gap-2"><label className="fek-form-label flex-1 min-w-[180px]">Artikelnummer / Barcode<input ref={scanRef} aria-label="Artikelnummer oder Barcode" value={scanCode} onChange={e=>{setScanCode(e.target.value);setScanError("");setUnknownCode("");setScanNotice("")}} placeholder="Barcode oder Artikelnummer" maxLength={128} autoComplete="off" autoCapitalize="none" spellCheck={false}/></label><button className="fek-action primary" type="submit"><Search size={16}/> Suchen</button><button type="button" className="fek-action secondary" aria-label="Scanner schließen" onClick={()=>setScanner(false)}><X size={17}/></button></div>
  <InventoryBarcodeScanner onDetected={lookupCode}/>

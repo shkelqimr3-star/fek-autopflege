@@ -1,0 +1,8 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { receiptPlan, positiveQuantity, priceCents, expectedDate, transition, requestId } from "../lib/purchasing";
+test("partial and complete receipts",()=>{assert.deepEqual(receiptPlan({status:"ORDERED",quantity:5,receivedQuantity:0},2),{receivedQuantity:2,status:"PARTIAL"});assert.deepEqual(receiptPlan({status:"PARTIAL",quantity:5,receivedQuantity:2},3),{receivedQuantity:5,status:"RECEIVED"});});
+test("no over-receipt or receipt of cancelled or planned order",()=>{for(const status of ["PLANNED","CANCELLED","RECEIVED"] as const)assert.throws(()=>receiptPlan({status,quantity:5,receivedQuantity:0},1));assert.throws(()=>receiptPlan({status:"PARTIAL",quantity:5,receivedQuantity:4},2));});
+test("quantities and exact cents",()=>{assert.equal(positiveQuantity("4"),4);assert.equal(priceCents("12,30"),1230);assert.equal(priceCents("0.1"),10);for(const q of [0,-1,1.2,"",null,1000001])assert.throws(()=>positiveQuantity(q));for(const p of ["-1","1.234","abc","1e3"])assert.throws(()=>priceCents(p));});
+test("valid transitions and dates",()=>{assert.equal(transition("PLANNED","ORDERED"),true);assert.equal(transition("PARTIAL","CANCELLED"),true);assert.equal(transition("RECEIVED","CANCELLED"),false);assert.equal(transition("ORDERED","RECEIVED"),false);assert.equal(expectedDate("2028-02-29"),"2028-02-29");assert.throws(()=>expectedDate("2026-02-29"));});
+test("request UUID validation",()=>{assert.equal(requestId("f9fc7542-1caa-42cc-ae8c-87867383d944"),"f9fc7542-1caa-42cc-ae8c-87867383d944");assert.throws(()=>requestId("abc"));});
