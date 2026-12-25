@@ -35,6 +35,8 @@ import { BillingWorkspace, InvoiceDialog } from "@/components/billing-workspace"
 import { FinancialReports } from "@/components/financial-reports";
 import type {DocumentKind} from "@/lib/billing";
 import { CustomerFiles } from "@/components/customer-files";
+import { WorkshopAdminAlerts } from "@/components/workshop-admin-alerts";
+import { reminderTiming } from "@/lib/availability";
 import { WorkshopCalendar } from "@/components/workshop-calendar";
 import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED, isQuoteStatus, type OnlineRequestAction } from "@/lib/online-request";
 import { BookingPhotoArchive } from "@/components/booking-photo-archive";
@@ -135,6 +137,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [appData, setAppData] = useState<AppData>(data);
   const [dataReady,setDataReady]=useState(false);
   const sessionEpoch=useRef(0);
+  const bookingMutationCount=useRef(0);
+  const lastFullRefresh=useRef(0);
   const [active, setActive] = useState<(typeof modules)[number]["id"]>("dashboard");
   const [query, setQuery] = useState("");
   const [dark, setDark] = useState(false);
@@ -191,6 +195,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
       if(!response.ok)throw Error();
       const nextData=(await response.json()) as AppData;
       if(epoch!==sessionEpoch.current)return;
+      lastFullRefresh.current=Date.now();
       setAppData(nextData);setDataReady(true);
       setOrderStatuses(Object.fromEntries(nextData.workOrders.map(order=>[order.id,order.status])));
       setError("");
@@ -276,6 +281,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   };
 
   const handleBookingRequest = async (id: string, action: OnlineRequestAction) => {
+    bookingMutationCount.current++;
     setError("");
     try {
     const response = await fetch("/api/booking/requests", {
@@ -290,6 +296,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
     }
     await refreshData();
     } catch { setError("Terminanfrage konnte nicht verarbeitet werden. Bitte aktualisieren und erneut versuchen."); }
+    finally{bookingMutationCount.current--;}
   };
 
   const lowerQuery = query.toLowerCase();
@@ -479,6 +486,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
               const actions: Record<string,{kind:CreateKind;label:string}>={customers:{kind:"customer",label:"Kunde anlegen"},vehicles:{kind:"vehicle",label:"Fahrzeug anlegen"},calendar:{kind:"appointment",label:"Termin anlegen"},orders:{kind:"order",label:"Auftrag anlegen"},billing:{kind:"invoice",label:"Beleg anlegen"},reminders:{kind:"reminder",label:"Erinnerung anlegen"},inspection:{kind:"inspection",label:"Paket anlegen"},roles:{kind:"staff",label:"Benutzer anlegen"}};
               const a=actions[active];return a&&<div className="mb-4 flex justify-end"><button className="fek-action primary w-full sm:w-auto" onClick={()=>openCreate(a.kind)}>+ {a.label}</button></div>;
             })()}
+            {role==="Admin"&&dataReady&&<WorkshopAdminAlerts requests={appData.bookingRequests} onSnapshot={(requests,startedAt)=>{if(bookingMutationCount.current>0||startedAt<lastFullRefresh.current)return false;setAppData(current=>({...current,bookingRequests:requests}));return true;}} onRequests={()=>{navigateTo("dashboard");void refreshData().then(()=>window.requestAnimationFrame(()=>document.getElementById("online-requests")?.scrollIntoView({block:"start"})));}} onReminders={()=>{navigateTo("reminders");void refreshData();}}/>}
             <div key={active} className="fek-module-content">
             {active === "dashboard" && (
               <Dashboard
@@ -1051,7 +1059,7 @@ function Dashboard({
 
       <OperationsStrip data={data} />
 
-      {role === "Admin" && <BookingRequestsPanel requests={data.bookingRequests} onAction={onBookingAction} />}
+      {role === "Admin" && <div id="online-requests" className="scroll-mt-40"><BookingRequestsPanel requests={data.bookingRequests} onAction={onBookingAction} /></div>}
 
       <div className="grid gap-5 xl:grid-cols-[1.35fr_0.85fr]">
         <Panel title="Heute in der Annahme" action={`${data.todayAppointments.length} Termine`}>
@@ -1254,7 +1262,8 @@ function StatusPill({ label, value }: { label: string; value: string }) {
 
 function Reminders({ reminders, onCreate, onDelete, onToggle }: { reminders: Reminder[]; onToggle:(id:string,done:boolean)=>Promise<void>; onCreate: () => void; onDelete: (id: string) => void }) {
   const [filter,setFilter]=useState("open");
-  const visible=reminders.filter(r=>filter==="all"||(filter==="open"&&!r.done)||(filter==="done"&&r.done));
+  const now=new Date();
+  const visible=reminders.filter(r=>filter==="all"||(filter==="open"&&!r.done)||(filter==="done"&&r.done)||(!r.done&&reminderTiming(r.dueAt,now)===filter));
   if (reminders.length === 0) {
     return (
       <EmptyState
@@ -1266,7 +1275,7 @@ function Reminders({ reminders, onCreate, onDelete, onToggle }: { reminders: Rem
       />
     );
   }
-  return <div className="space-y-4"><div className="fek-stock-tabs" role="group" aria-label="Erinnerungen filtern">{[["open","Offen"],["done","Erledigt"],["all","Alle"]].map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>{visible.length?<ReminderGrid reminders={visible} onCreate={onCreate} onDelete={onDelete} onToggle={onToggle}/>:<p className="text-sm text-steel">Keine Erinnerungen in dieser Ansicht.</p>}</div>;
+  return <div className="space-y-4"><div className="fek-stock-tabs" role="group" aria-label="Erinnerungen filtern">{[["open","Offen"],["overdue","Überfällig"],["upcoming","30 Tage"],["done","Erledigt"],["all","Alle"]].map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>{visible.length?<ReminderGrid reminders={visible} onCreate={onCreate} onDelete={onDelete} onToggle={onToggle}/>:<p className="text-sm text-steel">Keine Erinnerungen in dieser Ansicht.</p>}</div>;
 }
 
 function ReminderGrid({ reminders, onCreate, onDelete, onToggle }: { reminders: Reminder[]; onToggle?:(id:string,done:boolean)=>Promise<void>; onCreate?: () => void; onDelete?: (id: string) => void }) {
@@ -1298,7 +1307,8 @@ function ReminderGrid({ reminders, onCreate, onDelete, onToggle }: { reminders: 
               {displayPlate(reminder.vehicle.licensePlate)} · {reminder.vehicle.customer.name}
             </p>
           )}
-          <p className="mt-3 text-sm font-bold">{reminder.done?"✓ Erledigt":new Date(reminder.dueAt)<new Date(new Date().setHours(0,0,0,0))?"Überfällig":"Offen"}</p>
+          <p className="mt-3 text-sm font-bold">{reminder.done?"✓ Erledigt":reminderTiming(reminder.dueAt,new Date())==="overdue"?"Überfällig":reminderTiming(reminder.dueAt,new Date())==="upcoming"?"In den nächsten 30 Tagen fällig":"Offen"}</p>
+          {onToggle&&!reminder.done&&reminder.vehicle?.customer.gdprConsent&&(reminder.vehicle.customer.whatsapp||reminder.vehicle.customer.phone)&&(<a className="fek-action mt-3 w-full" target="_blank" rel="noopener noreferrer" href={whatsappLink(reminder.vehicle.customer.whatsapp||reminder.vehicle.customer.phone,`Guten Tag, hier ist F.E.K Autopflege. Ihre Fahrzeugerinnerung ${reminder.type.replace(/_/g," ")} ist für den ${formatDate(reminder.dueAt)} eingetragen. Möchten Sie einen Termin vereinbaren?`)}>WhatsApp-Entwurf öffnen</a>)}
           {onToggle&&<button onClick={()=>onToggle(reminder.id,!reminder.done)} className="fek-action primary mt-3 w-full">{reminder.done?"Wieder öffnen":"Als erledigt markieren"}</button>}
           {onDelete && (
             <button onClick={() => onDelete(reminder.id)} className="touch-button mt-4 rounded-md border border-slate-200 px-3 py-2 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">

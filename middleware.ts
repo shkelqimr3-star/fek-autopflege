@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-const publicApis=new Set(["/api/auth/status","/api/auth/setup","/api/auth/login","/api/auth/logout","/api/auth/me","/api/booking/request","/api/portal/request"]);
+const publicApis=new Set(["/api/auth/status","/api/auth/setup","/api/auth/login","/api/auth/logout","/api/auth/me","/api/booking/request","/api/booking/availability","/api/portal/request"]);
 export function middleware(request:NextRequest){
  const path=request.nextUrl.pathname;
  if(path.startsWith("/api/")){

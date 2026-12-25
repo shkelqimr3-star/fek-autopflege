@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, Check, CheckCircle2, CircleHelp, Sp
 import Link from "next/link";
 import { MAX_BOOKING_SERVICES, isWorkshopService, normalizeBookingService, workshopServiceGroups } from "@/lib/booking-services";
 import { QUOTE_HREF } from "@/lib/online-request";
+import { AvailableTimes } from "@/components/available-times";
 import { BookingPhotoUpload } from "@/components/booking-photo-upload";
 import { WorkshopServiceIcon } from "@/components/workshop-service-icon";
 import styles from "./service-picker.module.css";
@@ -123,7 +124,7 @@ export default function BookingPage() {
                 {field("vehicleModel","Modell","text",true,undefined,"z. B. A3")}
                 {field("licensePlate","Kennzeichen (optional)","text",false)}
                 {field("mileage","Kilometerstand (optional)","number",false,undefined,"z. B. 125000")}
-                {!quote&&<>{field("preferredDate","Wunschdatum","date")}{field("preferredTime","Wunschuhrzeit","time")}</>}
+                {!quote&&<>{field("preferredDate","Wunschdatum","date")}<AvailableTimes date={values.preferredDate} value={values.preferredTime} onChange={time=>update("preferredTime",time)}/>{field("preferredTime","Wunschuhrzeit","time")}</>}
               </div>}
               {step===2 && <div className="fek-book-fields">
                 {field("customerName","Vor- und Nachname","text",true,"name")}

@@ -46,3 +46,5 @@
 .photoError{color:#ffc1c1;font-size:13px}
 .modeLink{margin-top:13px;font-size:13px;font-weight:650}
 .modeLink a{display:inline-flex;align-items:center;min-height:44px;color:#ffb6ba;text-decoration:underline;text-underline-offset:3px}
+
+.availableTimes{grid-column:1/-1;border:1px solid #3a3a3a;border-radius:12px;padding:14px;background:#171717;color:#f5f5f5;display:grid;gap:10px}.availableTimes strong{font-size:15px}.availableTimes p{font-size:13px;line-height:1.55;color:#b9b9b9;margin:0}.timeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:8px}.timeGrid button{min-height:44px;background:#222;color:#f4f4f4;border:1px solid #555;border-radius:8px;font-weight:700;cursor:pointer}.timeGrid button[aria-pressed="true"]{background:#f5f5f5;color:#111;border-color:#fff}.timeGrid button:focus-visible{outline:2px solid #fff;outline-offset:3px}
