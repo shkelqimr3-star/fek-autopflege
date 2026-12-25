@@ -1,7 +1,6 @@
 import type {RegistrationFields} from "./vehicle-registration";
 
-// Only a non-unique VIN pattern goes to the external provider. The serial
-// number and check digit remain in the browser.
+// Only a non-unique VIN prefix goes to an external provider; the serial number remains local.
 export function normalizeVin(raw:string):string{return raw.trim().toUpperCase().replace(/\s/g,"");}
 export function vinPattern(raw:string):string|null{
  const vin=normalizeVin(raw);
@@ -11,7 +10,14 @@ export function vinPattern(raw:string):string|null{
 export function validVinPattern(value:unknown):value is string {
  return typeof value==="string"&&/^[A-HJ-NPR-Z0-9]{8}\*[A-HJ-NPR-Z0-9]{2}$/.test(value);
 }
-export type VinLookupResult={fields:RegistrationFields;modelYear?:string;limited:boolean;source:"NHTSA vPIC"};
+export function vinPrefix(raw:string):string|null {
+ const vin=normalizeVin(raw);return vinPattern(vin)?vin.slice(0,11):null;
+}
+export function validVinPrefix(value:unknown):value is string {
+ return typeof value==="string"&&/^[A-HJ-NPR-Z0-9]{11}$/.test(value);
+}
+export type VinCandidate={label:string;fields:RegistrationFields;referenceYear?:string};
+export type VinLookupResult={fields:RegistrationFields;modelYear?:string;limited:boolean;source:"NHTSA vPIC"|"AutoRef";candidates?:VinCandidate[];referenceYear?:string;notice?:string};
 function value(v:unknown,max=60):string|undefined {
  if(typeof v!=="string")return;
  const s=v.trim();
@@ -44,4 +50,36 @@ export function parseVpicResponse(data:unknown):VinLookupResult{
   if(cc)fields.displacementCc=cc;if(kw)fields.powerKw=kw;
  }
  return {fields,modelYear:brand&&model?modelYear:undefined,limited:!brand||!model,source:"NHTSA vPIC"};
+}
+
+const autorefFuel:Record<string,string>={...fuel,benzin:"Benzin",essence:"Benzin",gasoline:"Benzin",petrol:"Benzin",diesel:"Diesel",elektro:"Elektro",electricity:"Elektro",électrique:"Elektro",hybrid:"Hybrid",hybride:"Hybrid",wasserstoff:"Wasserstoff",erdgas:"Erdgas",flüssiggas:"Flüssiggas"};
+function autoNumber(v:unknown,max:number):string|undefined {
+ return typeof v==="number"?wholeNumber(String(v),max):wholeNumber(v,max);
+}
+export function parseAutoRefResponse(data:unknown):VinLookupResult{
+ const empty:VinLookupResult={fields:{},limited:true,source:"AutoRef"};
+ const rows=Array.isArray(data)?data:data&&typeof data==="object"&&(data as {success?:unknown}).success===true?(data as {data?:unknown}).data:undefined;
+ if(!Array.isArray(rows)||!rows.length||rows.length>500)return empty;
+ const candidates:VinCandidate[]=[];
+ for(const raw of rows){
+  if(!raw||typeof raw!=="object")return empty;
+  const r=raw as Record<string,unknown>,fields:RegistrationFields={};
+  const brand=value(r.BRAND),model=value(r.MODEL);
+  if(!brand||!model)return empty;
+  fields.brand=brand;fields.model=model;
+  const kw=autoNumber(r.POWER_KW,2500);if(kw)fields.powerKw=kw;
+  const f=value(r.FUEL);if(f&&autorefFuel[f.toLowerCase()])fields.fuelType=autorefFuel[f.toLowerCase()];
+  const year=autoNumber(r.DATE_FIRST_CIRCULATION,new Date().getFullYear()+2),referenceYear=year&&Number(year)>=1981?year:undefined;
+  const description=[brand,model,value(r.MODEL2),value(r.MODEL3)].filter(Boolean).join(" ");
+  const label=[description,kw?kw+" kW":undefined,fields.fuelType,referenceYear].filter(Boolean).join(" · ");
+  if(!candidates.some(c=>JSON.stringify(c.fields)===JSON.stringify(fields)&&c.referenceYear===referenceYear&&c.label===label))candidates.push({label,fields,referenceYear});
+ }
+ if(candidates.length===1)return {fields:candidates[0].fields,referenceYear:candidates[0].referenceYear,limited:false,source:"AutoRef"};
+ // Multiple configurations are not an exact VIN match. Only apply shared
+ // values until the mechanic explicitly picks a verified configuration.
+ const fields:RegistrationFields={};
+ for(const key of ["brand","model","powerKw","fuelType"] as const){
+  const first=candidates[0].fields[key];if(first&&candidates.every(c=>c.fields[key]===first))fields[key]=first;
+ }
+ return {fields,limited:true,source:"AutoRef",candidates:candidates.slice(0,30),notice:candidates.length>30?"Mehr als 30 Varianten gefunden. Bitte ggf. Daten manuell ergänzen.":undefined};
 }
