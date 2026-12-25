@@ -137,6 +137,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [appData, setAppData] = useState<AppData>(data);
   const [dataReady,setDataReady]=useState(false);
   const sessionEpoch=useRef(0);
+  const bookingMutationCount=useRef(0);
+  const lastFullRefresh=useRef(0);
   const [active, setActive] = useState<(typeof modules)[number]["id"]>("dashboard");
   const [query, setQuery] = useState("");
   const [dark, setDark] = useState(false);
@@ -193,6 +195,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
       if(!response.ok)throw Error();
       const nextData=(await response.json()) as AppData;
       if(epoch!==sessionEpoch.current)return;
+      lastFullRefresh.current=Date.now();
       setAppData(nextData);setDataReady(true);
       setOrderStatuses(Object.fromEntries(nextData.workOrders.map(order=>[order.id,order.status])));
       setError("");
@@ -278,6 +281,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   };
 
   const handleBookingRequest = async (id: string, action: OnlineRequestAction) => {
+    bookingMutationCount.current++;
     setError("");
     try {
     const response = await fetch("/api/booking/requests", {
@@ -292,6 +296,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
     }
     await refreshData();
     } catch { setError("Terminanfrage konnte nicht verarbeitet werden. Bitte aktualisieren und erneut versuchen."); }
+    finally{bookingMutationCount.current--;}
   };
 
   const lowerQuery = query.toLowerCase();
@@ -481,7 +486,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
               const actions: Record<string,{kind:CreateKind;label:string}>={customers:{kind:"customer",label:"Kunde anlegen"},vehicles:{kind:"vehicle",label:"Fahrzeug anlegen"},calendar:{kind:"appointment",label:"Termin anlegen"},orders:{kind:"order",label:"Auftrag anlegen"},billing:{kind:"invoice",label:"Beleg anlegen"},reminders:{kind:"reminder",label:"Erinnerung anlegen"},inspection:{kind:"inspection",label:"Paket anlegen"},roles:{kind:"staff",label:"Benutzer anlegen"}};
               const a=actions[active];return a&&<div className="mb-4 flex justify-end"><button className="fek-action primary w-full sm:w-auto" onClick={()=>openCreate(a.kind)}>+ {a.label}</button></div>;
             })()}
-            {role==="Admin"&&dataReady&&<WorkshopAdminAlerts onRequests={()=>{navigateTo("dashboard");void refreshData().then(()=>window.requestAnimationFrame(()=>document.getElementById("online-requests")?.scrollIntoView({block:"start"})));}} onReminders={()=>{navigateTo("reminders");void refreshData();}}/>}
+            {role==="Admin"&&dataReady&&<WorkshopAdminAlerts requests={appData.bookingRequests} onSnapshot={(requests,startedAt)=>{if(bookingMutationCount.current>0||startedAt<lastFullRefresh.current)return false;setAppData(current=>({...current,bookingRequests:requests}));return true;}} onRequests={()=>{navigateTo("dashboard");void refreshData().then(()=>window.requestAnimationFrame(()=>document.getElementById("online-requests")?.scrollIntoView({block:"start"})));}} onReminders={()=>{navigateTo("reminders");void refreshData();}}/>}
             <div key={active} className="fek-module-content">
             {active === "dashboard" && (
               <Dashboard
