@@ -44,6 +44,8 @@ import { CheckIn } from "@/components/check-in";
 import { PasswordChange } from "@/components/password-change";
 import { WorkshopOrders } from "@/components/workshop-orders";
 import { localDateTime } from "@/lib/workshop-workflow";
+import { VehicleRegistrationScan } from "@/components/vehicle-registration-scan";
+import { applyRegistrationToForm } from "@/lib/vehicle-registration";
 import { RecordEditor, type EditorField } from "@/components/record-editor";
 import { Inventory, type Part } from "@/components/inventory";
 import { VehicleFiles } from "@/components/vehicle-files";
@@ -236,7 +238,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   };
   const openAppointment=(a:Appointment)=>setEditor({kind:"appointment",id:a.id,title:"Termin bearbeiten",subtitle:a.customer.name,fields:[{name:"title",label:"Terminart",value:a.title,required:true},{name:"startsAt",label:"Beginn",type:"datetime-local",value:localDateTime(a.startsAt),required:true},{name:"endsAt",label:"Ende",type:"datetime-local",value:localDateTime(a.endsAt),required:true},{name:"notes",label:"Notizen",type:"textarea",value:a.notes}]});
   const openCustomer = (c: Customer) => setEditor({kind:"customer",id:c.id,title:"Kunde bearbeiten",subtitle:c.name,fields:[{name:"name",label:"Name",value:c.name,required:true},{name:"phone",label:"Telefon",value:c.phone,type:"tel"},{name:"whatsapp",label:"WhatsApp",value:c.whatsapp,type:"tel"},{name:"email",label:"E-Mail",value:c.email,type:"email"},{name:"address",label:"Adresse",value:c.address},{name:"notes",label:"Notizen",value:c.notes,type:"textarea"},{name:"gdprConsent",label:"DSGVO-Einwilligung wurde erteilt",value:c.gdprConsent,type:"checkbox"}]});
-  const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:displayPlate(v.licensePlate),fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate.startsWith("ANFRAGE-")?"":v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
+  const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:displayPlate(v.licensePlate),fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate.startsWith("ANFRAGE-")?"":v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"hsn",label:"HSN (2.1)",value:v.hsn},{name:"tsn",label:"TSN / Code (2.2)",value:v.tsn},{name:"typeVariant",label:"Typ / Variante (D.2)",value:v.typeVariant},{name:"firstRegistration",label:"Erstzulassung (B)",value:v.firstRegistration,type:"date"},{name:"powerKw",label:"Leistung (kW)",value:v.powerKw,type:"number"},{name:"displacementCc",label:"Hubraum (cm³)",value:v.displacementCc,type:"number"},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
   const openOrder = (o:WorkOrder) => setEditor({kind:"order",id:o.id,title:"Auftrag bearbeiten",subtitle:o.number+" · "+displayPlate(o.vehicle.licensePlate),fields:[{name:"customerComplaint",label:"Kundenwunsch / Auftrag",value:o.customerComplaint,type:"textarea",required:true},{name:"diagnosis",label:"Diagnose",value:o.diagnosis,type:"textarea"},{name:"workPerformed",label:"Durchgeführte Arbeiten",value:o.workPerformed,type:"textarea"},{name:"laborHours",label:"Arbeitszeit (Stunden)",value:o.laborHours,type:"number",required:true},{name:"mechanicNotes",label:"Interne Notizen",value:o.mechanicNotes,type:"textarea"}]});
   const addRecord = async (kind: CreateKind, values: Record<string, string>) => {
     setError("");
@@ -525,7 +527,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
           {quickModules.map(m => <button key={m.id} aria-current={active === m.id ? "page" : undefined} onClick={()=>navigateTo(m.id)}><m.icon className="h-5 w-5"/><span>{m.id === "dashboard" ? "Übersicht" : m.id === "calendar" ? "Termine" : m.label}</span></button>)}
           <button aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(true)}><Menu className="h-5 w-5"/><span>Mehr</span></button>
         </nav>
-        {editor&&<RecordEditor key={editor.id} title={editor.title} subtitle={editor.subtitle} fields={editor.fields} onClose={()=>setEditor(null)} onSave={values=>updateRecord(editor.kind,editor.id,values)}/>}
+        {editor&&<RecordEditor key={editor.id} scanVehicle={editor.kind==="vehicle"} title={editor.title} subtitle={editor.subtitle} fields={editor.fields} onClose={()=>setEditor(null)} onSave={values=>updateRecord(editor.kind,editor.id,values)}/>}
         {createKind==="invoice" ? <InvoiceDialog data={appData} initialType={createDefaults.invoiceType} customerId={createDefaults.customerId} onClose={()=>setCreateKind(null)} onSubmit={values=>addRecord("invoice",values)}/> : createKind && <CreateDialog key={createKind} defaults={createDefaults} data={appData} kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
       </div>
     </main>
@@ -805,6 +807,7 @@ function CreateDialog({
   onSubmit: (values: Record<string, string>) => Promise<void>;
 }) {
   const [busy,setBusy]=useState(false);
+  const formRef=useRef<HTMLFormElement>(null);
   const [formError,setFormError]=useState("");
   const [customerId,setCustomerId]=useState(defaults.customerId||"");
   const [vehicleId,setVehicleId]=useState(defaults.vehicleId||"");
@@ -831,7 +834,8 @@ function CreateDialog({
         { name: "brand", label: "Marke" },
         { name: "model", label: "Modell" },
         { name: "licensePlate", label: "Kennzeichen" },
-        { name: "vin", label: "VIN" },
+        { name: "vin", label: "FIN / VIN (E)" },
+        {name:"hsn",label:"HSN (2.1)"},{name:"tsn",label:"TSN / Code (2.2)"},{name:"typeVariant",label:"Typ / Variante (D.2)"},{name:"firstRegistration",label:"Erstzulassung (B)",type:"date"},{name:"powerKw",label:"Leistung (kW)",type:"number"},{name:"displacementCc",label:"Hubraum (cm³)",type:"number"},
         { name: "mileage", label: "Kilometer", type: "number" },
         { name: "year", label: "Baujahr", type: "number" },
         { name: "fuelType", label: "Kraftstoff" }, {name:"tuvDate",label:"TÜV fällig am",type:"date"}
@@ -910,7 +914,7 @@ function CreateDialog({
   return (
     <div className="fek-create-overlay fixed inset-0 z-[80] grid place-items-center bg-black/45 px-4 backdrop-blur-sm">
       <form
-        className="fek-create-dialog animated-enter premium-card max-h-[90vh] w-full max-w-2xl overflow-auto rounded-md p-5" role="dialog" aria-modal="true" aria-label={current.title}
+        ref={formRef} className="fek-create-dialog animated-enter premium-card max-h-[90vh] w-full max-w-2xl overflow-auto rounded-md p-5" role="dialog" aria-modal="true" aria-label={current.title}
         onSubmit={async(event) => {
           event.preventDefault(); if(busy)return;
           const values=Object.fromEntries(new FormData(event.currentTarget)) as Record<string,string>;
@@ -930,12 +934,13 @@ function CreateDialog({
               <X className="h-5 w-5" />
             </button>
           </div>
+          {kind==="vehicle"&&<VehicleRegistrationScan onApply={values=>applyRegistrationToForm(formRef.current,values)}/>}
           <div className="grid gap-3 sm:grid-cols-2">
             {needsCustomer && <label className="text-sm font-bold text-steel sm:col-span-2">Kunde auswählen<select className={inputClass} name="customerId" required value={customerId} onChange={e=>{setCustomerId(e.target.value);setVehicleId("");}}><option value="">Bitte auswählen</option>{data.customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone||"ohne Telefon"}</option>)}</select>{!data.customers.length&&<small>Bitte zuerst einen Kunden anlegen.</small>}</label>}
             {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{displayPlate(v.licensePlate)} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
             {current.fields.map((field) => (
               <label key={field.name} className="text-sm font-bold text-steel">{field.label}
-                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&field.name!=="year"?0:undefined} required={["name","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
+                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&!["year","powerKw","displacementCc"].includes(field.name)?0:undefined} required={["name","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
               </label>
             ))}
             {kind==="customer"&&<label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="gdprConsent"/> DSGVO-Einwilligung wurde erteilt</label>}

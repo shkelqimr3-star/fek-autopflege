@@ -20,6 +20,12 @@ export type Vehicle = {
   model: string;
   licensePlate: string;
   vin?: string | null;
+  hsn?: string | null;
+  tsn?: string | null;
+  typeVariant?: string | null;
+  firstRegistration?: string | null;
+  powerKw?: number | null;
+  displacementCc?: number | null;
   mileage: number;
   engine?: string | null;
   year: number;

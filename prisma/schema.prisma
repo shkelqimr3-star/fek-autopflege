@@ -69,6 +69,12 @@ model Vehicle {
   model          String
   licensePlate   String        @unique
   vin            String?
+  hsn            String?
+  tsn            String?
+  typeVariant    String?
+  firstRegistration DateTime?
+  powerKw        Int?
+  displacementCc Int?
   mileage        Int
   engine         String?
   year           Int

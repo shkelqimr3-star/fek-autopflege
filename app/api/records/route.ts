@@ -1,4 +1,5 @@
 import { appointmentInputDate } from "@/lib/booking-time";
+import { registrationDbFields } from "@/lib/vehicle-registration";
 import { allocateOrderNumber } from "@/lib/order-number";
 import { invoicingEnabled, invoicingDisabledMessage } from "@/lib/invoicing-availability";
 import { BillingError, calculateDocument, parseDocumentDate } from "@/lib/billing";
@@ -65,6 +66,7 @@ async function selectedVehicle(db:any,values:Record<string,string>,customerId?:s
   if(!vehicle||(customerId&&vehicle.customerId!==customerId))invalid("Fahrzeug passt nicht zum Kunden.");
   return vehicle;
 }
+function registrationFields(values:Record<string,string>){try{return registrationDbFields(values);}catch(e){invalid(e instanceof Error?e.message:"Fahrzeugdaten ungültig.");}}
 function partFields(values:Record<string,string>,creating:boolean){
  const data:Record<string,string|number>={};
  for(const [key,label] of [["name","Artikelname"],["sku","Artikelnummer"]]) if(creating||values[key]!==undefined)data[key]=textValue(values[key],label);
@@ -106,6 +108,7 @@ export async function POST(request: Request) {
           model: values.model || "",
           licensePlate: values.licensePlate || `NEU-${Date.now()}`,
           vin: values.vin || "",
+          ...registrationFields(values),
           mileage: Number(values.mileage || 0),
           engine: values.engine || "",
           year: Number(values.year || new Date().getFullYear()),
@@ -278,7 +281,7 @@ export async function PUT(request: Request) {
       await db.customer.update({where:{id},data});
     }
     if (kind === "vehicle") {
-      const data:Record<string,unknown>={};
+      const data:Record<string,unknown>={...registrationFields(values)};
       for(const field of ["brand","model","licensePlate","vin","engine","fuelType","notes"])if(values[field]!==undefined)data[field]=["brand","model","licensePlate"].includes(field)?textValue(values[field],field):String(values[field]).trim();
       for(const field of ["mileage","year"])if(values[field]!==undefined)data[field]=numeric(values[field],field,true);
       if(typeof data.year==="number"&&(data.year<1886||data.year>new Date().getFullYear()+1))invalid("Baujahr ist ungültig.");

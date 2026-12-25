@@ -49,7 +49,7 @@ export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreat
       </div>
       <dl className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         <Fact label="Kilometerstand" value={number.format(selected.mileage)+" km"}/><Fact label="FIN / VIN" value={selected.vin||"–"}/>
-        <Fact label="Baujahr" value={String(selected.year)}/><Fact label="Kraftstoff" value={selected.fuelType}/>
+        <Fact label="HSN / TSN" value={[selected.hsn,selected.tsn].filter(Boolean).join(" / ")}/><Fact label="Erstzulassung" value={fmtDate(selected.firstRegistration)}/><Fact label="Typ / Variante" value={selected.typeVariant||"–"}/><Fact label="Leistung" value={selected.powerKw?number.format(selected.powerKw)+" kW":"–"}/><Fact label="Hubraum" value={selected.displacementCc?number.format(selected.displacementCc)+" cm³":"–"}/><Fact label="Baujahr" value={String(selected.year)}/><Fact label="Kraftstoff" value={selected.fuelType}/>
         <Fact label="Motor" value={selected.engine||"–"}/><Fact label="Letzter Ölservice" value={fmtDate(selected.lastOilService)}/>
       </dl>
       {selected.notes&&<div className="mt-4 rounded-lg bg-slate-100 p-3 text-sm dark:bg-white/5"><strong>Fahrzeugnotizen</strong><p className="mt-1 whitespace-pre-wrap break-words">{selected.notes}</p></div>}
@@ -73,11 +73,11 @@ export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreat
       {role!=="Mechanic"&&<p className="mt-3 text-xs text-steel">Belege ohne eindeutige Fahrzeugzuordnung erscheinen nicht in dieser Akte.</p>}
     </section>
   </div>;
-  const list=vehicles.filter(v=>[v.brand,v.model,v.licensePlate,v.vin,v.customer?.name].filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+  const list=vehicles.filter(v=>[v.brand,v.model,v.licensePlate,v.vin,v.hsn,v.tsn,v.customer?.name].filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   return <div className="space-y-4">
     <section className="fek-stock-panel">
       <div className="fek-stock-toolbar"><div><h2 className="text-xl font-black">Fahrzeugübersicht</h2><p className="text-sm text-steel">{data.vehicles.length} Fahrzeuge erfasst</p></div><button onClick={onCreate} className="fek-action primary"><Plus size={18}/> Fahrzeug anlegen</button></div>
-      <label className="fek-stock-search"><Search size={18}/><input aria-label="Fahrzeug suchen" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Kennzeichen, FIN, Modell oder Kunde"/></label>
+      <label className="fek-stock-search"><Search size={18}/><input aria-label="Fahrzeug suchen" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Kennzeichen, FIN, HSN/TSN, Modell oder Kunde"/></label>
     </section>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {list.map(v=>{const days=daysUntil(v.tuvDate);return <article key={v.id} className="fek-stock-panel flex flex-col gap-3"><div className="flex justify-between gap-2"><div className="min-w-0"><p className="text-sm font-bold text-signal break-words">{v.licensePlate}</p><h3 className="text-lg font-black break-words">{v.brand} {v.model}</h3><p className="mt-1 text-sm text-steel break-words">{v.customer?.name||"–"}</p></div><Car size={23} className="shrink-0 text-steel"/></div>
