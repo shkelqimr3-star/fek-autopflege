@@ -377,7 +377,12 @@ html{scroll-behavior:smooth}
 .fek-admin-bottom{display:none}
 .fek-module-content{min-width:0;animation:fekAppear .22s both}
 .fek-drawer{overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(24px + env(safe-area-inset-bottom));animation:fekDrawer .22s ease-out both}
-.fek-create-dialog{overscroll-behavior:contain;max-height:90dvh}
+/* The dialog itself is the scroll container. .premium-card sets overflow:hidden,
+   so utility classes alone cannot reliably override it in the final stylesheet. */
+.fek-create-overlay{grid-template-rows:minmax(0,1fr)}
+.fek-create-dialog{box-sizing:border-box;min-height:0;max-height:90vh;max-height:90dvh;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.fek-create-dialog.premium-card{overflow-x:hidden;overflow-y:auto}
+.fek-create-dialog.animated-enter{animation:none;transform:none}
 .fek-create-dialog:hover{transform:none}
 @media(max-width:1023px){
  .fek-admin-main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
@@ -407,7 +412,7 @@ html{scroll-behavior:smooth}
  .fek-admin-header .scan-line{display:none}
  .fek-admin-header .truncate{text-overflow:ellipsis;white-space:nowrap}
  .fek-create-overlay{place-items:end center;padding:0}
- .fek-create-dialog{max-height:calc(100dvh - 24px);border-radius:14px 14px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+ .fek-create-dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);border-radius:14px 14px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 }
 @media(hover:none){.premium-card:hover,.fek-btn:hover{transform:none}.scan-line::after{animation:none;opacity:0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.fek-hero-copy>*,.fek-brand-panel,.fek-step,.fek-module-content,.fek-drawer{animation:none!important}}
