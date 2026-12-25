@@ -192,6 +192,10 @@ model Part {
   id            String          @id @default(cuid())
   name          String
   sku           String          @unique
+  ean           String?
+  oeNumber      String?
+  manufacturerNumber String?
+  manufacturer  String?
   quantity      Int
   purchasePrice Float
   sellingPrice  Float

@@ -48,6 +48,7 @@ import { VehicleVinLookup } from "@/components/vehicle-vin-lookup";
 import { VehicleRegistrationScan } from "@/components/vehicle-registration-scan";
 import { applyRegistrationToForm } from "@/lib/vehicle-registration";
 import { RecordEditor, type EditorField } from "@/components/record-editor";
+import { validGtin } from "@/lib/part-catalogue";
 import { Inventory, type Part } from "@/components/inventory";
 import { VehicleFiles } from "@/components/vehicle-files";
 import { currency, formatDate, formatTime, number, whatsappLink, displayPlate } from "@/lib/format";
@@ -877,7 +878,11 @@ function CreateDialog({
       title: "Neues Teil anlegen",
       fields: [
         { name: "name", label: "Teilename" },
-        { name: "sku", label: "Artikelnummer / Barcode" },
+        { name: "sku", label: "Artikelnummer (SKU)" },
+        { name: "ean", label: "EAN / GTIN (optional)" },
+        { name: "manufacturer", label: "Hersteller (optional)" },
+        { name: "manufacturerNumber", label: "Hersteller-Artikelnummer (optional)" },
+        { name: "oeNumber", label: "OE-Nummer (optional)" },
         { name: "quantity", label: "Bestand", type: "number" },
         { name: "purchasePrice", label: "Einkaufspreis", type: "number" },
         { name: "sellingPrice", label: "Verkaufspreis (€)", type: "number" },
@@ -941,9 +946,10 @@ function CreateDialog({
             {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{displayPlate(v.licensePlate)} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
             {current.fields.map((field) => (
               <label key={field.name} className="text-sm font-bold text-steel">{field.label}
-                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="sku"?defaults.sku:field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&!["year","powerKw","displacementCc"].includes(field.name)?0:undefined} required={["name","sku","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
+                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} inputMode={field.name==="ean"?"numeric":undefined} maxLength={field.name==="ean"?14:["oeNumber","manufacturerNumber","manufacturer"].includes(field.name)?128:undefined} defaultValue={field.name==="ean"&&defaults.sku&&validGtin(defaults.sku)?defaults.sku:field.name==="sku"?defaults.sku:field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&!["year","powerKw","displacementCc"].includes(field.name)?0:undefined} required={["name","sku","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
               </label>
             ))}
+            {kind==="part"&&<p className="text-xs text-steel sm:col-span-2">Katalogdaten sind optional. Die Fahrzeugkompatibilität wird erst nach Anschluss einer lizenzierten Teiledatenbank geprüft.</p>}
             {kind==="customer"&&<label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="gdprConsent"/> DSGVO-Einwilligung wurde erteilt</label>}
             {kind==="invoice"&&<p className="text-xs text-steel sm:col-span-2">Der Gesamtbetrag wird aus Arbeitslohn, Material, Rabatt und MwSt. berechnet.</p>}
             {formError&&<p role="alert" className="text-sm font-bold text-red-600 dark:text-red-300 sm:col-span-2">{formError}</p>}

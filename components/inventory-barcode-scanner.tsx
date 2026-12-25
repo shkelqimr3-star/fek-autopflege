@@ -126,10 +126,10 @@ export function InventoryBarcodeScanner({ onDetected }: { onDetected: (code: str
 
   const live = phase === "starting" || phase === "camera";
   return <section className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5" aria-label="Barcode mit Kamera lesen">
-    <div className="flex flex-wrap gap-2">
-      {!live && <button type="button" className="fek-action primary flex-1" disabled={phase === "photo"} onClick={startCamera}><ScanLine size={17}/> Kamera scannen</button>}
-      {live && <button type="button" className="fek-action secondary flex-1" onClick={()=>{release();setPhase("idle");setMessage("");}}><X size={17}/> Kamera stoppen</button>}
-      {!live && <button type="button" className="fek-action secondary flex-1" disabled={phase === "photo"} onClick={()=>capture.current?.click()}><Camera size={17}/> Foto aufnehmen</button>}
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {!live && <button type="button" className="fek-action primary col-span-2 sm:col-span-1" disabled={phase === "photo"} onClick={startCamera}><ScanLine size={17}/> Kamera scannen</button>}
+      {live && <button type="button" className="fek-action secondary col-span-2 sm:col-span-3" onClick={()=>{release();setPhase("idle");setMessage("");}}><X size={17}/> Kamera stoppen</button>}
+      {!live && <button type="button" className="fek-action secondary" disabled={phase === "photo"} onClick={()=>capture.current?.click()}><Camera size={17}/> Foto aufnehmen</button>}
       {!live && <button type="button" className="fek-action secondary flex-1" disabled={phase === "photo"} onClick={()=>photo.current?.click()}><ImagePlus size={17}/> Bild wählen</button>}
       <input ref={capture} type="file" accept="image/*" capture="environment" className="hidden" onChange={event=>{const file=event.target.files?.[0];event.target.value="";void readPhoto(file);}}/>
       <input ref={photo} type="file" accept="image/*" className="hidden" onChange={event=>{const file=event.target.files?.[0];event.target.value="";void readPhoto(file);}}/>

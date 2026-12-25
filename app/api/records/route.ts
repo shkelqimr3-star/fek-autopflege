@@ -1,4 +1,5 @@
 import { appointmentInputDate } from "@/lib/booking-time";
+import { normalizePartCatalogue } from "@/lib/part-catalogue";
 import { registrationDbFields } from "@/lib/vehicle-registration";
 import { allocateOrderNumber } from "@/lib/order-number";
 import { invoicingEnabled, invoicingDisabledMessage } from "@/lib/invoicing-availability";
@@ -68,7 +69,8 @@ async function selectedVehicle(db:any,values:Record<string,string>,customerId?:s
 }
 function registrationFields(values:Record<string,string>){try{return registrationDbFields(values);}catch(e){invalid(e instanceof Error?e.message:"Fahrzeugdaten ungültig.");}}
 function partFields(values:Record<string,string>,creating:boolean){
- const data:Record<string,string|number>={};
+ const data:Record<string,string|number|null>={};
+ try{Object.assign(data,normalizePartCatalogue(values));}catch(e){invalid(e instanceof Error?e.message:"Katalogdaten ungültig.");}
  for(const [key,label] of [["name","Artikelname"],["sku","Artikelnummer"]]) if(creating||values[key]!==undefined)data[key]=textValue(values[key],label);
  for(const [key,label] of [["purchasePrice","Einkaufspreis"],["sellingPrice","Verkaufspreis"],["lowStockAt","Mindestbestand"]]) if(creating||values[key]!==undefined)data[key]=numeric(values[key]??(key==="lowStockAt"?3:0),label,key==="lowStockAt");
  if(creating)data.quantity=numeric(values.quantity??0,"Bestand",true);
