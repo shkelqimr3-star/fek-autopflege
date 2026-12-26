@@ -81,19 +81,25 @@ export function parseAutoRefResponse(data:unknown):VinLookupResult{
  const rows=Array.isArray(data)?data:data&&typeof data==="object"&&(data as {success?:unknown}).success===true?(data as {data?:unknown}).data:undefined;
  if(!Array.isArray(rows)||!rows.length||rows.length>500)return empty;
  const candidates:VinCandidate[]=[];
+ let incompleteRows=0;
  for(const raw of rows){
-  if(!raw||typeof raw!=="object")return empty;
+  if(!raw||typeof raw!=="object"){incompleteRows++;continue;}
   const r=raw as Record<string,unknown>,fields:RegistrationFields={};
-  const brand=value(r.BRAND),model=value(r.MODEL);
-  if(!brand||!model)return empty;
+  // Current AutoRef records can have MODEL=null and a valid MODEL_RESOLVED/MODEL_LINE.
+  const brand=value(r.BRAND),model=value(r.MODEL_RESOLVED)??value(r.MODEL)??value(r.MODEL_LINE)??value(r.MODEL_FULL);
+  if(!brand||!model){incompleteRows++;continue;}
   fields.brand=brand;fields.model=model;
   const kw=autoNumber(r.POWER_KW,2500);if(kw)fields.powerKw=kw;
   const f=value(r.FUEL);if(f&&autorefFuel[f.toLowerCase()])fields.fuelType=autorefFuel[f.toLowerCase()];
   const year=autoNumber(r.DATE_FIRST_CIRCULATION,new Date().getFullYear()+2),referenceYear=year&&Number(year)>=1981?year:undefined;
-  const description=[brand,model,value(r.MODEL2),value(r.MODEL3)].filter(Boolean).join(" ");
+  const motor=value(r.MOTORIZATION),modelFull=value(r.MODEL_FULL);
+  const description=[brand,model,motor??(modelFull&&modelFull.toLowerCase()!==model.toLowerCase()?modelFull:undefined),value(r.MODEL2),value(r.MODEL3)].filter(Boolean).join(" ");
   const label=[description,kw?kw+" kW":undefined,fields.fuelType,referenceYear].filter(Boolean).join(" · ");
   if(!candidates.some(c=>JSON.stringify(c.fields)===JSON.stringify(fields)&&c.referenceYear===referenceYear&&c.label===label))candidates.push({label,fields,referenceYear});
  }
+ if(!candidates.length)return empty;
+ // Unreadable rows may conceal other configurations; do not infer common fields from a subset.
+ if(incompleteRows)return {fields:{},limited:true,source:"AutoRef",candidates:candidates.slice(0,30),notice:"Einige Varianten konnten nicht gelesen werden. Bitte eine passende Variante anhand des Fahrzeugscheins prüfen."};
  if(candidates.length===1)return {fields:candidates[0].fields,referenceYear:candidates[0].referenceYear,limited:false,source:"AutoRef"};
  // Multiple configurations are not an exact VIN match. Only apply shared
  // values until the mechanic explicitly picks a verified configuration.

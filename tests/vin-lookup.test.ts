@@ -61,3 +61,26 @@ test("full VIN is sent only to AutoRef on the full search path",()=>{
  assert.equal(resolveVinLookupRequest({fullVin:"invalid",prefix:"WVWZZZ1KZ8W"}),null);
  assert.equal(resolveVinLookupRequest({prefix:vin}),null);
 });
+
+test("AutoRef modern response: resolved model works even when legacy MODEL is null",()=>{
+ // Representative response shape observed in the provider's Swagger test; no unique VIN.
+ const row={BRAND:"AUDI",BRAND_MODEL:"AUDI A3 2.0TFSI",MODEL_FULL:"A3 2.0TFSI",MODEL_RESOLVED:"A3",MODEL_LINE:"A3",MOTORIZATION:"2.0TFSI",MODEL_COC:null,VARIANT:null,VERSION:null,MODEL:null,MODEL2:null,MODEL3:null,POWER_KW:147};
+ const one=parseAutoRefResponse([row]);
+ assert.deepEqual(one.fields,{brand:"AUDI",model:"A3",powerKw:"147"});
+ assert.equal(one.source,"AutoRef");
+ const alternatives=parseAutoRefResponse([row,{...row,MODEL_FULL:"A3 2.0FSI",MOTORIZATION:"2.0FSI",POWER_KW:110}]);
+ assert.deepEqual(alternatives.fields,{brand:"AUDI",model:"A3"});
+ assert.equal(alternatives.candidates?.length,2);
+ assert.match(alternatives.candidates![0].label,/2\.0TFSI.*147 kW/);
+ assert.match(alternatives.candidates![1].label,/2\.0FSI.*110 kW/);
+ assert.equal(alternatives.candidates![1].fields.powerKw,"110");
+ assert.equal(parseAutoRefResponse([{BRAND:"AUDI",MODEL_LINE:"A3",MODEL:null}]).fields.model,"A3");
+});
+test("unreadable rows do not discard usable candidates or create false certainty",()=>{
+ const r=parseAutoRefResponse([{BRAND:"AUDI",MODEL:null,MODEL_RESOLVED:"A3",POWER_KW:110},{BRAND:"AUDI",MODEL:null}]);
+ assert.deepEqual(r.fields,{});
+ assert.equal(r.limited,true);
+ assert.equal(r.candidates?.length,1);
+ assert.equal(r.candidates?.[0].fields.powerKw,"110");
+ assert.ok(r.notice);
+});
