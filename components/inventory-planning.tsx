@@ -49,6 +49,11 @@ export function ArticleUsage({part,orders,onClose}:{part:Part;orders:WorkOrder[]
     <div className="fek-due-card"><span className="text-xs text-steel">Gebuchte Auftragsmenge</span><strong className="text-xl">{fmt(total)} Stk.</strong></div>
     <div className="fek-due-card"><span className="text-xs text-steel">Aufträge mit Artikel</span><strong className="text-xl">{fmt(usage.length)}</strong></div>
   </div>
+  <div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-white/10">
+    <h3 className="font-black">Katalogdaten</h3>
+    <dl className="mt-2 grid gap-2 grid-cols-1 sm:grid-cols-2 text-sm">{([["Hersteller",part.manufacturer],["EAN / GTIN",part.ean],["OE-Nummer",part.oeNumber],["Hersteller-Artikelnummer",part.manufacturerNumber]] as const).map(([label,value])=><div key={label} className="min-w-0"><dt className="text-xs text-steel">{label}</dt><dd className="break-all font-semibold">{value||"Nicht erfasst"}</dd></div>)}</dl>
+    <p className="mt-2 text-xs text-steel">Fahrzeugkompatibilität: noch nicht geprüft.</p>
+  </div>
   <h3 className="mt-5 flex items-center gap-2 font-black"><ClipboardList size={18}/> Erfasster Materialverbrauch</h3>
   {usage.length?<div className="mt-2 divide-y divide-slate-200 dark:divide-white/10">
    {usage.map(({order,quantity})=><article key={order.id} className="flex flex-wrap justify-between gap-2 py-3"><div className="min-w-0"><strong className="break-words">{order.number} · {order.vehicle.licensePlate}</strong><p className="text-sm text-steel">{order.completedAt&&Number.isFinite(Date.parse(order.completedAt))?formatDate(order.completedAt):order.createdAt&&Number.isFinite(Date.parse(order.createdAt))?formatDate(order.createdAt):"Datum nicht erfasst"} · {order.status.replaceAll("_"," ")}</p></div><strong>{fmt(quantity)} Stk.</strong></article>)}

@@ -1,5 +1,6 @@
 import type { AppData, UserRole, Vehicle, WorkOrder } from "./workshop-types";
 import type { Part } from "@/components/inventory";
+import type { ServiceEntry } from "./vehicle-service-history";
 
 export type StockSuggestion = { part: Part; target: number; quantity: number };
 export function stockSuggestions(parts: Part[]): StockSuggestion[] {
@@ -33,16 +34,19 @@ const time = (value?: string | null) => value && Number.isFinite(Date.parse(valu
 
 export type Activity = {
   id: string;
-  type: "order" | "appointment" | "inspection" | "invoice";
+  type: "order" | "appointment" | "inspection" | "invoice" | "service";
   date?: string | null;
   title: string;
   status?: string;
   description?: string | null;
   extra?: string | null;
   pdf?: string;
+  mileage?: number | null;
+  workshop?: string | null;
+  materials?: {name:string;quantity:number;sku?:string}[];
 };
 
-export function vehicleActivity(data: AppData, vehicle: Vehicle, role: UserRole): Activity[] {
+export function vehicleActivity(data: AppData, vehicle: Vehicle, role: UserRole, services: ServiceEntry[] = []): Activity[] {
   const id = vehicle.id;
   const activities: Activity[] = data.appointments.filter(a => a.vehicle.id === id).map(a => ({
     id: a.id, type: "appointment", date: a.startsAt, title: a.title, status: a.status
@@ -51,8 +55,10 @@ export function vehicleActivity(data: AppData, vehicle: Vehicle, role: UserRole)
     activities.push(...data.workOrders.filter(o => o.vehicle.id === id).map(o => ({
       id: o.id, type: "order" as const, date: o.completedAt || o.createdAt,
       title: o.number, status: o.status, description: o.customerComplaint,
-      extra: o.workPerformed || o.diagnosis,
+      extra: [o.diagnosis ? "Diagnose: "+o.diagnosis : "", o.workPerformed ? "Arbeiten: "+o.workPerformed : ""].filter(Boolean).join("\n"),
+      materials: o.parts.map(p=>({name:p.name,quantity:p.quantity,sku:data.parts.find(part=>part.id===p.partId)?.sku})),
     })));
+    activities.push(...services.filter(s=>s.vehicleId===id).map(s=>({id:s.id,type:"service" as const,date:s.serviceDate,title:s.category,description:s.description,mileage:s.mileage,workshop:s.workshop})));
     activities.push(...data.inspections.filter(i => i.vehicle.id === id).map(i => ({
       id: i.id, type: "inspection" as const, date: i.createdAt, title: i.reportNumber,
       description: i.package.name, extra: i.recommendation, pdf: "/api/pdf/inspection/" + encodeURIComponent(i.id)
@@ -65,7 +71,7 @@ export function vehicleActivity(data: AppData, vehicle: Vehicle, role: UserRole)
       status: i.status, description: i.type, pdf: "/api/pdf/invoice/" + encodeURIComponent(i.id)
     })));
   }
-  return activities.sort((a,b) => time(b.date) - time(a.date));
+  return activities.sort((a,b) => time(b.date) - time(a.date) || (a.type+":"+a.id).localeCompare(b.type+":"+b.id));
 }
 
 // Dates are evaluated as local calendar days, not elapsed 24-hour periods (DST safe).
@@ -75,4 +81,9 @@ export function daysUntil(date: string | null | undefined, now = new Date()): nu
   if (!Number.isFinite(due.getTime()) || !Number.isFinite(now.getTime())) return null;
   const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
   return day(due) - day(now);
+}
+
+export function filterVehicleActivity(activities:Activity[],filter:"all"|Activity["type"],query:string){
+ const terms=query.trim().toLocaleLowerCase("de").split(/\s+/).filter(Boolean);
+ return activities.filter(a=>(filter==="all"||a.type===filter)&&terms.every(term=>[a.title,a.description,a.extra,a.workshop,a.date,a.mileage,...(a.materials??[]).flatMap(p=>[p.name,p.sku])].filter(v=>v!==undefined&&v!==null).join(" ").toLocaleLowerCase("de").includes(term)));
 }

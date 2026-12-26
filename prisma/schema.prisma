@@ -69,6 +69,12 @@ model Vehicle {
   model          String
   licensePlate   String        @unique
   vin            String?
+  hsn            String?
+  tsn            String?
+  typeVariant    String?
+  firstRegistration DateTime?
+  powerKw        Int?
+  displacementCc Int?
   mileage        Int
   engine         String?
   year           Int
@@ -81,6 +87,8 @@ model Vehicle {
   workOrders     WorkOrder[]
   reminders      Reminder[]
   inspections    Inspection[]
+  serviceEntries VehicleServiceEntry[]
+  maintenancePlans MaintenancePlan[]
 }
 
 model Appointment {
@@ -186,11 +194,16 @@ model Part {
   id            String          @id @default(cuid())
   name          String
   sku           String          @unique
+  ean           String?
+  oeNumber      String?
+  manufacturerNumber String?
+  manufacturer  String?
   quantity      Int
   purchasePrice Float
   sellingPrice  Float
   lowStockAt    Int             @default(3)
   usedInOrders  WorkOrderPart[]
+  purchases PurchaseOrder[]
 }
 
 model Reminder {
@@ -260,4 +273,86 @@ model RateLimit {
   count Int
   expiresAt DateTime
   @@index([expiresAt])
+}
+
+enum PurchaseStatus {
+  PLANNED
+  ORDERED
+  PARTIAL
+  RECEIVED
+  CANCELLED
+}
+
+model Supplier {
+  id String @id
+  name String @unique
+  email String?
+  phone String?
+  notes String?
+  createdAt DateTime @default(now())
+  purchases PurchaseOrder[]
+}
+
+model PurchaseOrder {
+  id String @id
+  supplierId String
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  partId String
+  part Part @relation(fields: [partId], references: [id], onDelete: Restrict)
+  partName String
+  partSku String
+  quantity Int
+  unitCostCents Int
+  receivedQuantity Int @default(0)
+  status PurchaseStatus @default(PLANNED)
+  expectedDate String?
+  notes String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  receipts PurchaseReceipt[]
+  @@index([status, createdAt])
+  @@index([partId])
+  @@index([supplierId])
+}
+
+model PurchaseReceipt {
+  id String @id
+  purchaseOrderId String
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  quantity Int
+  createdAt DateTime @default(now())
+  @@index([purchaseOrderId])
+}
+
+model VehicleServiceEntry {
+  id String @id
+  vehicleId String
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  serviceDate String
+  category String
+  mileage Int?
+  workshop String?
+  description String
+  createdBy String
+  createdAt DateTime @default(now())
+  @@index([vehicleId, serviceDate])
+}
+
+model MaintenancePlan {
+  id String @id
+  vehicleId String
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  category String
+  dueDate String?
+  dueMileage Int?
+  intervalMonths Int?
+  intervalKm Int?
+  active Boolean @default(true)
+  lastServiceDate String?
+  lastServiceMileage Int?
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([vehicleId, category])
+  @@index([active])
 }

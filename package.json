@@ -4,9 +4,9 @@
   "private": true,
   "description": "Professionelle Werkstattverwaltung fuer F.E.K Autopflege.",
   "scripts": {
-    "postinstall": "prisma generate",
+    "postinstall": "prisma generate && node scripts/prepare-ocr-assets.cjs",
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "node scripts/prepare-ocr-assets.cjs && prisma generate && next build",
     "start": "next start",
     "lint": "next lint",
     "db:generate": "prisma generate",
@@ -19,13 +19,18 @@
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
+    "@tesseract.js-data/deu": "1.0.0",
+    "@zxing/browser": "0.1.5",
+    "@zxing/library": "0.21.3",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
     "lucide-react": "^0.468.0",
     "next": "^14.2.23",
     "pdfkit": "^0.15.2",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "tesseract.js": "6.0.1",
+    "tesseract.js-core": "6.0.0"
   },
   "devDependencies": {
     "@types/node": "^20.17.10",
