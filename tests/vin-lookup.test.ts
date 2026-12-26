@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeVin,vinPattern,validVinPattern,vinPrefix,validVinPrefix,parseVpicResponse,parseAutoRefResponse} from "../lib/vin-lookup";
-test("never transmits the VIN serial number or check digit",()=>{
+import {normalizeVin,vinPattern,validVinPattern,vinPrefix,validVinPrefix,validFullVin,vinLookupRequest,resolveVinLookupRequest,parseVpicResponse,parseAutoRefResponse} from "../lib/vin-lookup";
+test("NHTSA pattern excludes serial number and check digit",()=>{
  const value="WVWZZZ1KZ8W123456";
  assert.equal(vinPattern(value),"WVWZZZ1K*8W");
  assert.equal(vinPattern("wvw zzz1kz8w123456"),"WVWZZZ1K*8W");
@@ -24,7 +24,7 @@ test("partial and ambiguous responses remain incomplete",()=>{
  assert.equal(parseVpicResponse({Results:[{Make:"TEST",Model:"MODEL",FuelTypePrimary:"Gasoline",FuelTypeSecondary:"Electric"}]}).fields.fuelType,undefined);
 });
 
-test("AutoRef uses only the 11-character prefix, never the serial",()=>{
+test("masked AutoRef option uses only the 11-character prefix",()=>{
  const value="WVWZZZ1KZ8W123456";
  assert.equal(vinPrefix(value),"WVWZZZ1KZ8W");
  assert.equal(vinPrefix("1234"),null);
@@ -45,4 +45,19 @@ test("AutoRef ambiguous motors require selection, never guess HSN/TSN",()=>{
  assert.deepEqual(r.fields,{brand:"AUDI",model:"A3"});
  assert.equal(r.candidates?.length,2);assert.equal(r.candidates?.[1].fields.powerKw,"110");assert.equal(r.limited,true);
  assert.deepEqual(parseAutoRefResponse([{BRAND:"AUDI",MODEL:null}]).fields,{});
+});
+
+test("full VIN is sent only to AutoRef on the full search path",()=>{
+ const vin="WVWZZZ1KZ8W123456";
+ const full=vinLookupRequest(vin,true);
+ const masked=vinLookupRequest(vin,false);
+ assert.deepEqual(full,{fullVin:vin});
+ assert.deepEqual(masked,{prefix:"WVWZZZ1KZ8W"});
+ assert.deepEqual(resolveVinLookupRequest(full!),{autoRefVin:vin,pattern:"WVWZZZ1K*8W"});
+ assert.deepEqual(resolveVinLookupRequest(masked!),{autoRefVin:"WVWZZZ1KZ8W",pattern:"WVWZZZ1K*8W"});
+ assert.deepEqual(resolveVinLookupRequest({pattern:"WVWZZZ1K*8W"}),{autoRefVin:null,pattern:"WVWZZZ1K*8W"});
+ assert.equal(validFullVin("WVWZZZ1KZ8W12345I"),false);
+ assert.equal(vinLookupRequest("WVWZZZ1KZ8W",true),null);
+ assert.equal(resolveVinLookupRequest({fullVin:"invalid",prefix:"WVWZZZ1KZ8W"}),null);
+ assert.equal(resolveVinLookupRequest({prefix:vin}),null);
 });

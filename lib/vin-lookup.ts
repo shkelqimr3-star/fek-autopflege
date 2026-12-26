@@ -1,6 +1,6 @@
 import type {RegistrationFields} from "./vehicle-registration";
 
-// Only a non-unique VIN prefix goes to an external provider; the serial number remains local.
+// NHTSA receives only a masked VIN. AutoRef may receive the full VIN on explicit user action.
 export function normalizeVin(raw:string):string{return raw.trim().toUpperCase().replace(/\s/g,"");}
 export function vinPattern(raw:string):string|null{
  const vin=normalizeVin(raw);
@@ -15,6 +15,26 @@ export function vinPrefix(raw:string):string|null {
 }
 export function validVinPrefix(value:unknown):value is string {
  return typeof value==="string"&&/^[A-HJ-NPR-Z0-9]{11}$/.test(value);
+}
+export function validFullVin(value:unknown):value is string {
+ return typeof value==="string"&&/^[A-HJ-NPR-Z0-9]{17}$/.test(value);
+}
+export function vinLookupRequest(raw:string,full:boolean):{fullVin:string}|{prefix:string}|null {
+ const vin=normalizeVin(raw);
+ if(!validFullVin(vin))return null;
+ return full?{fullVin:vin}:{prefix:vin.slice(0,11)};
+}
+export function resolveVinLookupRequest(body:{fullVin?:unknown;prefix?:unknown;pattern?:unknown}):{autoRefVin:string|null;pattern:string}|null{
+ if(body.fullVin!==undefined){
+  if(!validFullVin(body.fullVin))return null;
+  const pattern=vinPattern(body.fullVin);
+  return pattern?{autoRefVin:body.fullVin,pattern}:null;
+ }
+ if(body.prefix!==undefined){
+  if(!validVinPrefix(body.prefix))return null;
+  return {autoRefVin:body.prefix,pattern:body.prefix.slice(0,8)+"*"+body.prefix.slice(9)};
+ }
+ return validVinPattern(body.pattern)?{autoRefVin:null,pattern:body.pattern}:null;
 }
 export type VinCandidate={label:string;fields:RegistrationFields;referenceYear?:string};
 export type VinLookupResult={fields:RegistrationFields;modelYear?:string;limited:boolean;source:"NHTSA vPIC"|"AutoRef";candidates?:VinCandidate[];referenceYear?:string;notice?:string};
