@@ -88,6 +88,7 @@ model Vehicle {
   reminders      Reminder[]
   inspections    Inspection[]
   serviceEntries VehicleServiceEntry[]
+  maintenancePlans MaintenancePlan[]
 }
 
 model Appointment {
@@ -335,4 +336,23 @@ model VehicleServiceEntry {
   createdBy String
   createdAt DateTime @default(now())
   @@index([vehicleId, serviceDate])
+}
+
+model MaintenancePlan {
+  id String @id
+  vehicleId String
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  category String
+  dueDate String?
+  dueMileage Int?
+  intervalMonths Int?
+  intervalKm Int?
+  active Boolean @default(true)
+  lastServiceDate String?
+  lastServiceMileage Int?
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([vehicleId, category])
+  @@index([active])
 }

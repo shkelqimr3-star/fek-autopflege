@@ -47,7 +47,7 @@ export function WorkshopAdminAlerts({requests,onSnapshot,onRequests,onReminders}
         <Bell className={unread.length?"h-6 w-6 shrink-0 text-red-600":"h-6 w-6 shrink-0 text-signal"}/><span className="min-w-0 flex-1"><strong className="block">{unread.length?"Neue Anfrage eingegangen":pending+" offene Anfragen"}</strong><span className="text-xs text-steel">{snapshot?snapshot.appointments+" Termine · "+snapshot.quotes+" Angebote":"Live-Abgleich wird geladen …"}</span></span><ArrowRight className="h-4 w-4 shrink-0"/>
       </button>
       <button type="button" className="premium-card flex items-center gap-3 rounded-md p-3 text-left" onClick={onReminders}>
-        <CalendarDays className="h-6 w-6 shrink-0 text-signal"/><span className="min-w-0 flex-1"><strong className="block">{due===null?"Service-Erinnerungen":due+" fällige Services / Fristen"}</strong><span className="text-xs text-steel">{snapshot?snapshot.overdue+" überfällig · "+snapshot.upcoming+" nächste 30 Tage":"Live-Abgleich wird geladen …"}</span></span><ArrowRight className="h-4 w-4 shrink-0"/>
+        <CalendarDays className="h-6 w-6 shrink-0 text-signal"/><span className="min-w-0 flex-1"><strong className="block">{due===null?"Service-Erinnerungen":due+" fällige Services / Fristen"}</strong><span className="text-xs text-steel">{snapshot?snapshot.overdue+" überfällig · "+snapshot.upcoming+" bald fällig":"Live-Abgleich wird geladen …"}</span></span><ArrowRight className="h-4 w-4 shrink-0"/>
       </button>
       <span className="text-xs text-steel sm:col-span-2">{stale?"Live-Abgleich derzeit nicht verfügbar · letzter Stand":snapshot?"Live · Abgleich alle 15 Sekunden bei geöffnetem Admin":"Live-Abgleich startet …"}</span>
     </section>

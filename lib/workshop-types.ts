@@ -1,3 +1,4 @@
+import type { MaintenancePlan } from "./maintenance-plan";
 import type { Part } from "@/components/inventory";
 
 export type Customer = {
@@ -166,6 +167,7 @@ export type AppData = {
   invoices: Invoice[];
   parts: Part[];
   reminders: Reminder[];
+  maintenancePlans?: MaintenancePlan[];
   inspections: Inspection[];
   packages: InspectionPackage[];
   bookingRequests: BookingRequest[];

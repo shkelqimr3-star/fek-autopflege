@@ -5,6 +5,7 @@ import type { AppData, UserRole, Vehicle } from "@/lib/workshop-types";
 import { formatDate, number, displayPlate } from "@/lib/format";
 import { daysUntil, vehicleActivity, filterVehicleActivity, type Activity } from "@/lib/workshop-insights";
 
+import { MaintenanceWorkspace } from "./maintenance-workspace";
 import { VehicleServiceEditor } from "./vehicle-service-editor";
 import type { ServiceEntry } from "@/lib/vehicle-service-history";
 
@@ -33,8 +34,8 @@ function Due({label,date}:{label:string;date?:string|null}) {
 }
 function Fact({label,value}:{label:string;value:string}) {return <div className="min-w-0"><dt className="text-xs font-semibold text-steel">{label}</dt><dd className="mt-1 break-words font-bold">{value||"–"}</dd></div>;}
 
-export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreate,onDelete,onOpenOrder}:{
-  initialVehicleId?:string|null;vehicles:Vehicle[];data:AppData;role:UserRole;onEdit:(v:Vehicle)=>void;onCreate:()=>void;onDelete:(id:string)=>void;onOpenOrder?:(id:string)=>void
+export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreate,onDelete,onOpenOrder,onRefresh}:{
+  initialVehicleId?:string|null;vehicles:Vehicle[];data:AppData;role:UserRole;onEdit:(v:Vehicle)=>void;onCreate:()=>void;onDelete:(id:string)=>void;onOpenOrder?:(id:string)=>void;onRefresh:()=>Promise<void>
 }) {
   const [selectedId,setSelectedId]=useState<string|null>(initialVehicleId??null);
   const [filter,setFilter]=useState<Filter>("all");
@@ -75,6 +76,7 @@ export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreat
       {selected.notes&&<div className="mt-4 rounded-lg bg-slate-100 p-3 text-sm dark:bg-white/5"><strong>Fahrzeugnotizen</strong><p className="mt-1 whitespace-pre-wrap break-words">{selected.notes}</p></div>}
     </section>
     <div className="grid gap-3 sm:grid-cols-2"><Due label="TÜV / HU" date={selected.tuvDate}/><Due label="Nächster Ölservice" date={selected.nextOilService}/></div>
+    <MaintenanceWorkspace key={selected.id} vehicle={selected} plans={(data.maintenancePlans??[]).filter(p=>p.vehicleId===selected.id)} canEdit={role!=="Reception"} onChanged={async()=>{await onRefresh();setReload(r=>r+1);}}/>
     <section className="fek-stock-panel">
       <h2 className="mb-3 flex items-center gap-2 text-lg font-black"><Bell size={20}/> Offene Erinnerungen</h2>
       {reminders.length?<ul className="space-y-2">{reminders.map(r=><li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2 text-sm dark:border-white/10"><span className="break-words font-semibold">{r.message||r.type}</span><span className="text-steel">{fmtDate(r.dueAt)}</span></li>)}</ul>:<p className="text-sm text-steel">Keine offenen Erinnerungen.</p>}

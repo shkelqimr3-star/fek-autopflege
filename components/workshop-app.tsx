@@ -50,6 +50,7 @@ import { applyRegistrationToForm } from "@/lib/vehicle-registration";
 import { RecordEditor, type EditorField } from "@/components/record-editor";
 import { validGtin } from "@/lib/part-catalogue";
 import { Inventory, type Part } from "@/components/inventory";
+import { MaintenanceOverview } from "@/components/maintenance-workspace";
 import { VehicleFiles } from "@/components/vehicle-files";
 import { currency, formatDate, formatTime, number, whatsappLink, displayPlate } from "@/lib/format";
 
@@ -510,12 +511,12 @@ export function WorkshopApp({ data }: { data: AppData }) {
               />
             )}
             {active === "customers" && <CustomerFiles customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
-            {active === "vehicles" && <VehicleFiles initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)} onOpenOrder={role!=="Reception"?id=>{navigateTo("orders");setOrderFileId(id);}:undefined}/>}
+            {active === "vehicles" && <VehicleFiles initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)} onOpenOrder={role!=="Reception"?id=>{navigateTo("orders");setOrderFileId(id);}:undefined} onRefresh={refreshData}/>}
             {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
             {active === "orders" && <WorkshopOrders initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
             {active === "billing" && <BillingWorkspace invoicingEnabled={appData.invoicingEnabled} invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
             {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={sku => openCreate("part",{sku})} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} onRefresh={refreshData} />}
-            {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
+            {active === "reminders" && <><MaintenanceOverview plans={appData.maintenancePlans??[]} vehicles={appData.vehicles} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/><Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} /></>}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}
             {active === "reports" && <FinancialReports data={appData}/>}
             {active === "inspection" && <InspectionModule inspections={appData.inspections} packages={appData.packages} onCreate={() => openCreate("inspection")} />}
