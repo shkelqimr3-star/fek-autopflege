@@ -37,6 +37,17 @@ export function resolveVinLookupRequest(body:{fullVin?:unknown;prefix?:unknown;p
  return validVinPattern(body.pattern)?{autoRefVin:null,pattern:body.pattern}:null;
 }
 export type VinCandidate={label:string;fields:RegistrationFields;referenceYear?:string};
+export type VinCandidateFilters={year:string;powerKw:string;fuelType:string};
+export function filterVinCandidates(candidates:VinCandidate[],filters:VinCandidateFilters){
+ const year=/^\d{4}$/.test(filters.year)?Number(filters.year):null;
+ // A catalogue reference year is not the individual registration date.
+ // Keep a ±1 year comparison window; unknown values cannot prove a match.
+ return candidates.map((candidate,index)=>({candidate,index})).filter(({candidate})=>
+  (year===null||(!!candidate.referenceYear&&Math.abs(Number(candidate.referenceYear)-year)<=1))&&
+  (!filters.powerKw||candidate.fields.powerKw===filters.powerKw)&&
+  (!filters.fuelType||candidate.fields.fuelType===filters.fuelType)
+ );
+}
 export type VinLookupResult={fields:RegistrationFields;modelYear?:string;limited:boolean;source:"NHTSA vPIC"|"AutoRef";candidates?:VinCandidate[];referenceYear?:string;notice?:string};
 function value(v:unknown,max=60):string|undefined {
  if(typeof v!=="string")return;
@@ -99,7 +110,7 @@ export function parseAutoRefResponse(data:unknown):VinLookupResult{
  }
  if(!candidates.length)return empty;
  // Unreadable rows may conceal other configurations; do not infer common fields from a subset.
- if(incompleteRows)return {fields:{},limited:true,source:"AutoRef",candidates:candidates.slice(0,30),notice:"Einige Varianten konnten nicht gelesen werden. Bitte eine passende Variante anhand des Fahrzeugscheins prüfen."};
+ if(incompleteRows)return {fields:{},limited:true,source:"AutoRef",candidates,notice:"Einige Varianten konnten nicht gelesen werden. Bitte eine passende Variante anhand des Fahrzeugscheins prüfen."};
  if(candidates.length===1)return {fields:candidates[0].fields,referenceYear:candidates[0].referenceYear,limited:false,source:"AutoRef"};
  // Multiple configurations are not an exact VIN match. Only apply shared
  // values until the mechanic explicitly picks a verified configuration.
@@ -107,5 +118,5 @@ export function parseAutoRefResponse(data:unknown):VinLookupResult{
  for(const key of ["brand","model","powerKw","fuelType"] as const){
   const first=candidates[0].fields[key];if(first&&candidates.every(c=>c.fields[key]===first))fields[key]=first;
  }
- return {fields,limited:true,source:"AutoRef",candidates:candidates.slice(0,30),notice:candidates.length>30?"Mehr als 30 Varianten gefunden. Bitte ggf. Daten manuell ergänzen.":undefined};
+ return {fields,limited:true,source:"AutoRef",candidates};
 }

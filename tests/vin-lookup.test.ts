@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeVin,vinPattern,validVinPattern,vinPrefix,validVinPrefix,validFullVin,vinLookupRequest,resolveVinLookupRequest,parseVpicResponse,parseAutoRefResponse} from "../lib/vin-lookup";
+import {normalizeVin,vinPattern,validVinPattern,vinPrefix,validVinPrefix,validFullVin,vinLookupRequest,resolveVinLookupRequest,filterVinCandidates,parseVpicResponse,parseAutoRefResponse} from "../lib/vin-lookup";
 test("NHTSA pattern excludes serial number and check digit",()=>{
  const value="WVWZZZ1KZ8W123456";
  assert.equal(vinPattern(value),"WVWZZZ1K*8W");
@@ -83,4 +83,26 @@ test("unreadable rows do not discard usable candidates or create false certainty
  assert.equal(r.candidates?.length,1);
  assert.equal(r.candidates?.[0].fields.powerKw,"110");
  assert.ok(r.notice);
+});
+
+test("variant filters combine year tolerance, exact power, fuel, and preserve original indices",()=>{
+ const r=parseAutoRefResponse([
+  {BRAND:"AUDI",MODEL:"A3",POWER_KW:147,FUEL:"Benzin",DATE_FIRST_CIRCULATION:2005},
+  {BRAND:"AUDI",MODEL:"A3",POWER_KW:110,FUEL:"Benzin",DATE_FIRST_CIRCULATION:2004},
+  {BRAND:"AUDI",MODEL:"A3",POWER_KW:110,FUEL:"Diesel",DATE_FIRST_CIRCULATION:2005},
+  {BRAND:"AUDI",MODEL:"A3",POWER_KW:110,FUEL:"Benzin",DATE_FIRST_CIRCULATION:2008},
+  {BRAND:"AUDI",MODEL:"A3",POWER_KW:110,FUEL:"Benzin"},
+ ]);
+ const variants=r.candidates!;
+ assert.equal(filterVinCandidates(variants,{year:"",powerKw:"",fuelType:""}).length,5);
+ assert.deepEqual(filterVinCandidates(variants,{year:"2005",powerKw:"110",fuelType:"Benzin"}).map(c=>c.index),[1]);
+ assert.deepEqual(filterVinCandidates(variants,{year:"20",powerKw:"110",fuelType:"Benzin"}).map(c=>c.index),[1,3,4]);
+ assert.equal(filterVinCandidates(variants,{year:"2020",powerKw:"",fuelType:""}).length,0);
+ assert.deepEqual(r.fields,{brand:"AUDI",model:"A3"});
+});
+test("all returned variants remain available for local filtering beyond the previous 30 item cap",()=>{
+ const rows=Array.from({length:40},(_,i)=>({BRAND:"TEST",MODEL:"MODEL",POWER_KW:80+i,FUEL:"Benzin",DATE_FIRST_CIRCULATION:2005}));
+ const r=parseAutoRefResponse(rows);
+ assert.equal(r.candidates?.length,40);
+ assert.equal(filterVinCandidates(r.candidates!,{year:"2005",powerKw:"119",fuelType:"Benzin"})[0].index,39);
 });
