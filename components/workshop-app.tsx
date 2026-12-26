@@ -53,6 +53,7 @@ import { Inventory, type Part } from "@/components/inventory";
 import { MaintenanceOverview } from "@/components/maintenance-workspace";
 import { VehicleFiles } from "@/components/vehicle-files";
 import { currency, formatDate, formatTime, number, whatsappLink, displayPlate } from "@/lib/format";
+import { quickSearch, type SearchHit } from "@/lib/quick-search";
 
 import type { Customer, Vehicle, Appointment, WorkOrder, Invoice, Reminder, Inspection, InspectionPackage, StaffUser, BookingRequest, CompanySettings, UserRole, CreateKind, AppData } from "@/lib/workshop-types";
 export type { AppData } from "@/lib/workshop-types";
@@ -154,6 +155,9 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [error, setError] = useState("");
   const [editor,setEditor]=useState<{kind:CreateKind;id:string;title:string;subtitle?:string;fields:EditorField[]}|null>(null);
   const [vehicleFileId,setVehicleFileId]=useState<string|null>(null);
+  const [customerFileId,setCustomerFileId]=useState<string|null>(null);
+  const [partFileId,setPartFileId]=useState<string|null>(null);
+  const [navigationVersion,setNavigationVersion]=useState(0);
   const [createDefaults,setCreateDefaults]=useState<CreateContext>({});
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
   const openCreate=(kind:CreateKind,defaults:CreateContext={})=>{setCreateDefaults(defaults);setCreateKind(kind);};
@@ -167,8 +171,21 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const quickModules = ["dashboard", role === "Mechanic" ? "orders" : "calendar", "checkin", role === "Mechanic" || role === "Admin" ? "inventory" : "vehicles"].map(id => visibleModules.find(m => m.id === id)).filter((m): m is (typeof modules)[number] => !!m);
   const navigateTo = (module: (typeof modules)[number]["id"]) => {
     if (!visibleModules.some(m => m.id === module)) return;
-    setVehicleFileId(null);setOrderFileId(null);setActive(module); setQuery(""); setMobileNavOpen(false);
+    setVehicleFileId(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setNavigationVersion(v=>v+1);setActive(module); setQuery(""); setMobileNavOpen(false);
     window.scrollTo({top: 0, behavior: "instant"});
+  };
+  const searchResults=useMemo(()=>role&&dataReady?quickSearch(appData,query,roleModules[role]):{hits:[],total:0},[appData,query,role,dataReady]);
+  const openSearchHit=(hit:SearchHit)=>{
+    if(!role||!roleModules[role].includes(hit.kind))return;
+    navigateTo(hit.kind);
+    if(hit.kind==="customers")setCustomerFileId(hit.id);
+    if(hit.kind==="vehicles")setVehicleFileId(hit.id);
+    if(hit.kind==="orders")setOrderFileId(hit.id);
+    if(hit.kind==="inventory")setPartFileId(hit.id);
+  };
+  const searchKeys=(e:React.KeyboardEvent<HTMLInputElement>)=>{
+    if(e.key==="Escape"){e.preventDefault();setQuery("");}
+    if(e.key==="Enter"&&searchResults.total===1){e.preventDefault();openSearchHit(searchResults.hits[0]);}
   };
   useEffect(() => {
     if (!mobileNavOpen && !createKind) return;
@@ -190,7 +207,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
       .catch(() => {setOrderStatuses(Object.fromEntries(appData.workOrders.map(o=>[o.id,o.status])));setError("Status konnte nicht gespeichert werden.");});
   };
 
-  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setOrderFileId(null);};
+  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setQuery("");};
   const refreshData = async () => {
     const epoch=sessionEpoch.current;
     try{
@@ -391,8 +408,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
               <Search className="h-4 w-4 text-steel" />
               <input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Kunde, Kennzeichen, Auftrag suchen"
+                onChange={(event) => setQuery(event.target.value.slice(0,120))}
+                onKeyDown={searchKeys}
+                aria-label="Schnellsuche in der Werkstatt"
+                maxLength={120}
+                placeholder="Kunde, FIN, Auftrag, Artikel"
                 className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
               />
             </div>
@@ -425,12 +445,28 @@ export function WorkshopApp({ data }: { data: AppData }) {
               <Search className="h-4 w-4 text-steel" />
               <input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => setQuery(event.target.value.slice(0,120))}
+                onKeyDown={searchKeys}
+                aria-label="Schnellsuche in der Werkstatt"
+                maxLength={120}
                 placeholder="Schnellsuche"
                 className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
               />
             </div>
           </div>
+          {query.trim().length>=2&&<section aria-label="Suchergebnisse" className="mx-auto max-w-[1500px] border-t border-slate-200 px-4 py-2 dark:border-white/10 sm:px-6">
+            <div className="flex items-center justify-between gap-2 pb-2">
+              <p role="status" className="text-sm font-bold">{searchResults.total} Treffer{searchResults.total>searchResults.hits.length?" · Auswahl eingrenzen":""}</p>
+              <button type="button" onClick={()=>setQuery("")} aria-label="Suche schließen" className="rounded-md border border-slate-200 p-2 dark:border-white/10"><X className="h-4 w-4"/></button>
+            </div>
+            <div className="max-h-[42vh] overflow-y-auto overscroll-contain space-y-1">
+              {searchResults.hits.map(hit=>{const config=modules.find(m=>m.id===hit.kind)!;const HitIcon=config.icon;return <button key={hit.kind+":"+hit.id} type="button" onClick={()=>openSearchHit(hit)} className="flex w-full min-w-0 items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-left hover:border-signal focus-visible:ring-2 focus-visible:ring-signal dark:border-white/10 dark:bg-[#111821]">
+                <HitIcon className="h-5 w-5 shrink-0 text-signal"/>
+                <span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-steel">{config.label}</span><strong className="block break-words">{hit.title}</strong><span className="block break-words text-xs text-steel">{hit.subtitle}</span></span><ArrowRight className="h-4 w-4 shrink-0"/>
+              </button>})}
+              {!searchResults.total&&<p className="p-3 text-sm text-steel">Keine passenden Einträge gefunden.</p>}
+            </div>
+          </section>}
         </header>
 
         <div className="mx-auto grid max-w-[1500px] grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -510,12 +546,12 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 onNewVehicle={role!== "Mechanic" ? ()=>openCreate("vehicle") : undefined}
               />
             )}
-            {active === "customers" && <CustomerFiles customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
-            {active === "vehicles" && <VehicleFiles initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)} onOpenOrder={role!=="Reception"?id=>{navigateTo("orders");setOrderFileId(id);}:undefined} onRefresh={refreshData}/>}
+            {active === "customers" && <CustomerFiles key={navigationVersion} initialCustomerId={customerFileId} customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
+            {active === "vehicles" && <VehicleFiles key={navigationVersion} initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)} onOpenOrder={role!=="Reception"?id=>{navigateTo("orders");setOrderFileId(id);}:undefined} onRefresh={refreshData}/>}
             {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
-            {active === "orders" && <WorkshopOrders initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
+            {active === "orders" && <WorkshopOrders key={navigationVersion} initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
             {active === "billing" && <BillingWorkspace invoicingEnabled={appData.invoicingEnabled} invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
-            {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={sku => openCreate("part",{sku})} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} onRefresh={refreshData} />}
+            {active === "inventory" && <Inventory key={navigationVersion} initialPartId={partFileId} parts={appData.parts} orders={appData.workOrders} onCreate={sku => openCreate("part",{sku})} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} onRefresh={refreshData} />}
             {active === "reminders" && <><MaintenanceOverview plans={appData.maintenancePlans??[]} vehicles={appData.vehicles} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/><Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} /></>}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}
             {active === "reports" && <FinancialReports data={appData}/>}

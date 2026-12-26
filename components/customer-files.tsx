@@ -6,10 +6,10 @@ import {currency,formatDate,formatTime,whatsappLink} from "@/lib/format";
 import {customerRecords,workflowLabels,activeAppointment} from "@/lib/workshop-workflow";
 
 type CreateContext={customerId?:string;vehicleId?:string;startsAt?:string};
-export function CustomerFiles({customers,data,role,onEdit,onCreate,onDelete,onVehicle,onNewAppointment,onNewOrder,onNewVehicle}:{
- customers:Customer[];data:AppData;role:UserRole;onEdit:(c:Customer)=>void;onCreate:()=>void;onDelete:(id:string)=>void;onVehicle:(v:Vehicle)=>void;onNewAppointment:(context:CreateContext)=>void;onNewOrder:(context:CreateContext)=>void;onNewVehicle:(context:CreateContext)=>void;
+export function CustomerFiles({initialCustomerId,customers,data,role,onEdit,onCreate,onDelete,onVehicle,onNewAppointment,onNewOrder,onNewVehicle}:{
+ initialCustomerId?:string|null;customers:Customer[];data:AppData;role:UserRole;onEdit:(c:Customer)=>void;onCreate:()=>void;onDelete:(id:string)=>void;onVehicle:(v:Vehicle)=>void;onNewAppointment:(context:CreateContext)=>void;onNewOrder:(context:CreateContext)=>void;onNewVehicle:(context:CreateContext)=>void;
 }){
- const [id,setId]=useState<string|null>(null),[query,setQuery]=useState(""),[tab,setTab]=useState("vehicles");
+ const [id,setId]=useState<string|null>(initialCustomerId??null),[query,setQuery]=useState(""),[tab,setTab]=useState("vehicles");
  const c=data.customers.find(c=>c.id===id);
  const records=useMemo(()=>c?customerRecords(data,c.id,role):null,[data,c,role]);
  const list=customers.filter(c=>[c.name,c.phone,c.email,...(c.vehicles||[]).map(v=>v.licensePlate)].filter(Boolean).join(" ").toLowerCase().includes(query.trim().toLowerCase()));

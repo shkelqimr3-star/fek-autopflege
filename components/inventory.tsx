@@ -14,11 +14,11 @@ type Mode = "edit" | "in" | "out";
 type Filter = "all" | "low" | "empty" | "available";
 const fmt=(n:number)=>number.format(n);
 const safeCsv=(value:unknown)=>'"'+String(value??"").replace(/^[\s]*[=+@-]/,m=>"'"+m).replace(/"/g,'""')+'"';
-export function Inventory({parts,orders,onCreate,onDelete,onUpdate,canDelete,onRefresh}:{parts:Part[];orders:WorkOrder[];onCreate:(sku?:string)=>void;onDelete:(id:string)=>void;onUpdate:(id:string,values:Record<string,string>)=>Promise<void>;canDelete:boolean;onRefresh:()=>Promise<void>}){
+export function Inventory({initialPartId,parts,orders,onCreate,onDelete,onUpdate,canDelete,onRefresh}:{initialPartId?:string|null;parts:Part[];orders:WorkOrder[];onCreate:(sku?:string)=>void;onDelete:(id:string)=>void;onUpdate:(id:string,values:Record<string,string>)=>Promise<void>;canDelete:boolean;onRefresh:()=>Promise<void>}){
  const [query,setQuery]=useState("");
  const [planner,setPlanner]=useState(false);
  const [purchases,setPurchases]=useState(false);
- const [selectedId,setSelectedId]=useState<string|null>(null);
+ const [selectedId,setSelectedId]=useState<string|null>(initialPartId??null);
  const [scanner,setScanner]=useState(false);
  const [scanCode,setScanCode]=useState("");
  const [scanError,setScanError]=useState("");
