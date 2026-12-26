@@ -24,7 +24,7 @@ export async function POST(request:Request){
     const now=new Date(),month=now.toISOString().slice(0,7);
     const next=Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1);
     await rateLimit("autoref-month:"+month,50,Math.max(1,Math.ceil((next-now.getTime())/1000)));
-    const endpoint="https://api.autoref.eu/vehicles/"+encodeURIComponent(prefix)+"?lang=de";
+    const endpoint="https://api-gateway.autoref.eu/vehicles/"+encodeURIComponent(prefix)+"?lang=de";
     const response=await fetch(endpoint,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(9000),headers:{Accept:"application/json","X-API-Key":apiKey}});
     if(response.ok){
      const result=parseAutoRefResponse(await response.json());
