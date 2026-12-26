@@ -12,6 +12,24 @@ export function nextOrderStatus(status:string): OrderStatus | undefined {
   const next:Record<string,OrderStatus>={GEPLANT:"ANGENOMMEN",ANGENOMMEN:"DIAGNOSE_LAEUFT",DIAGNOSE_LAEUFT:"IN_ARBEIT",WARTET_AUF_TEILE:"IN_ARBEIT",IN_ARBEIT:"FERTIG",FERTIG:"BEZAHLT",BEZAHLT:"ABGEHOLT"};
   return next[status];
 }
+export const boardLanes=[
+ {id:"planned",label:"Geplant",statuses:["GEPLANT"]},
+ {id:"accepted",label:"Annahme & Diagnose",statuses:["ANGENOMMEN","DIAGNOSE_LAEUFT"]},
+ {id:"waiting",label:"Wartet auf Teile",statuses:["WARTET_AUF_TEILE"]},
+ {id:"working",label:"In Arbeit",statuses:["IN_ARBEIT"]},
+ {id:"ready",label:"Abholbereit",statuses:["FERTIG","BEZAHLT"]},
+ {id:"collected",label:"Abgeholt",statuses:["ABGEHOLT"]}
+] as const;
+export type BoardLaneId=typeof boardLanes[number]["id"]|"other";
+export function groupWorkshopOrders<T extends {status:string}>(orders:readonly T[]){
+ const grouped=boardLanes.map(lane=>({id:lane.id as BoardLaneId,label:lane.label,orders:[] as T[]}));
+ const other:{id:BoardLaneId;label:string;orders:T[]}={id:"other",label:"Sonstige",orders:[]};
+ for(const order of orders){
+  const index=boardLanes.findIndex(lane=>(lane.statuses as readonly string[]).includes(order.status));
+  (index>=0?grouped[index]:other).orders.push(order);
+ }
+ return other.orders.length?[...grouped,other]:grouped;
+}
 export function localDayKey(date:Date){
   return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
 }

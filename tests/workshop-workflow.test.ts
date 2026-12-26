@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {customerRecords,weekDays,localDayKey,validAppointmentRange,intersectAppointments,overlappingIds,nextOrderStatus,closedOrder,orderMatches} from "../lib/workshop-workflow";
+import {customerRecords,weekDays,localDayKey,validAppointmentRange,intersectAppointments,overlappingIds,nextOrderStatus,closedOrder,orderMatches,groupWorkshopOrders,orderStatuses} from "../lib/workshop-workflow";
 import type {Appointment,AppData,WorkOrder} from "../lib/workshop-types";
 const apt=(id:string,start:string,end:string,status="BESTAETIGT")=>({id,startsAt:start,endsAt:end,status,customer:{id:"a"}} as Appointment);
 test("calendar week starts Monday and spans year boundary",()=>{
@@ -32,4 +32,20 @@ test("order workflow and search handle status and license plate",()=>{
  assert.equal(nextOrderStatus("WARTET_AUF_TEILE"),"IN_ARBEIT");assert.equal(nextOrderStatus("ABGEHOLT"),undefined);assert.equal(closedOrder("FERTIG"),true);assert.equal(closedOrder("IN_ARBEIT"),false);
  const order={number:"KA-12",customer:{name:"Test Kunde"},vehicle:{licensePlate:"WN AB 123",brand:"Audi",model:"A3"},customerComplaint:"Ölservice"} as WorkOrder;
  assert.equal(orderMatches(order,"wn ab"),true);assert.equal(orderMatches(order,"ölservice"),true);assert.equal(orderMatches(order,"unknown"),false);
+});
+
+test("workshop board groups each existing status exactly once without mutating orders",()=>{
+ const orders=orderStatuses.map((status,i)=>({id:String(i),status}));
+ const lanes=groupWorkshopOrders(orders);
+ assert.deepEqual(lanes.map(l=>[l.id,l.orders.map(o=>o.status)]),[
+ ["planned",["GEPLANT"]],["accepted",["ANGENOMMEN","DIAGNOSE_LAEUFT"]],["waiting",["WARTET_AUF_TEILE"]],["working",["IN_ARBEIT"]],["ready",["FERTIG","BEZAHLT"]],["collected",["ABGEHOLT"]]
+ ]);
+ assert.equal(lanes.flatMap(l=>l.orders).length,orders.length);
+ assert.equal(orders[0].status,"GEPLANT");
+});
+test("board shows unknown status separately and keeps empty lanes",()=>{
+ const lanes=groupWorkshopOrders([{id:"a",status:"NEU"}]);
+ assert.equal(lanes.length,7);
+ assert.deepEqual(lanes[6].orders,[{id:"a",status:"NEU"}]);
+ assert.equal(groupWorkshopOrders([]).length,6);
 });
