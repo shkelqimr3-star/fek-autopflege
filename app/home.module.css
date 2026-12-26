@@ -14,10 +14,10 @@
 .headerCall:hover{border-color:var(--red)}
 .hero{position:relative;isolation:isolate;min-height:650px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;background:#101114}
 .heroImage,.heroShade{position:absolute;inset:0;z-index:-1}
-.heroPhoto{object-fit:cover;object-position:67% 54%;animation:heroImage 1.4s cubic-bezier(.2,.8,.2,1) both}
+.heroPhoto{object-fit:cover;object-position:67% 54%;animation:heroImage .9s cubic-bezier(.2,.8,.2,1) backwards}
 .heroShade{background:linear-gradient(90deg,#090a0def 2%,#090a0dcc 32%,#0a0b0d45 61%,#0a0b0d00 100%),linear-gradient(0deg,#090a0de6,transparent 30%)}
 .heroInner{padding-block:74px 96px;position:relative}
-.heroInner>*{animation:heroEnter .65s cubic-bezier(.2,.8,.2,1) both}
+.heroInner>*{animation:heroEnter .5s cubic-bezier(.2,.8,.2,1) backwards}
 .location{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:#e3e3e4;margin-bottom:21px}
 .location svg{color:#ff6570}
 .hero h1{font-size:clamp(66px,8.2vw,116px);line-height:.91;font-weight:850;letter-spacing:-.075em;margin:0 0 23px;animation-delay:.08s}
@@ -79,9 +79,9 @@
 .footer{display:flex;justify-content:space-between;align-items:center;gap:24px;padding-block:24px;border-top:1px solid #ffffff1a}
 .footer>div{display:flex;gap:23px;flex-wrap:wrap;color:#b7b9bf;font-size:13px}
 .mobileNav{display:none}
-.home :global(.fek-motion-pending){opacity:0;transform:translateY(22px)}
-.home :global(.fek-motion-visible){animation:heroEnter .67s cubic-bezier(.2,.8,.2,1) both}
-@keyframes heroEnter{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+.home :global(.fek-motion-pending){opacity:0;transform:translateY(12px)}
+.home :global(.fek-motion-visible){animation:heroEnter .48s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes heroEnter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 @keyframes heroImage{from{transform:scale(1.035);opacity:.65}to{transform:scale(1);opacity:1}}
 @keyframes downHint{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
 @media(max-width:900px){.hero{min-height:590px}.hero h1{font-size:clamp(62px,9vw,95px)}.serviceBody{padding:17px}.steps{gap:14px}.steps li{gap:10px}.stepIcon{width:46px;height:46px}}
@@ -167,3 +167,58 @@
 .quoteBanner a{white-space:normal;text-align:center}
 @media(max-width:900px){.quoteBanner{grid-template-columns:52px minmax(0,1fr)}.quoteBanner>a{grid-column:2}.desktopNav{gap:14px}}
 @media(max-width:700px){.comparisonLayout{grid-template-columns:1fr;gap:27px}.comparisonFigure{max-width:360px}.comparisonCopy h2{font-size:45px}.comparisonCopy>p:not(.eyebrow){font-size:15px}.comparisonCopy ul{margin-block:18px}.comparisonCopy>a{width:100%}.quoteSection{padding-block:18px 34px}.quoteBanner{padding:16px;gap:13px;grid-template-columns:44px minmax(0,1fr)}.quoteSymbol{width:44px;height:44px}.quoteBanner h2{font-size:20px}.quoteBanner>a{grid-column:1/-1}.heroQuote{margin-top:5px;font-size:13px}}
+
+
+/* Cohesive finish: strong typography, restrained motion and real touch targets. */
+.home{--ease:cubic-bezier(.2,.8,.2,1);--paper:#f3f3f1}
+.header{box-shadow:0 6px 24px #0002}
+.headerCall,.desktopNav a,.contactLine,.processLink,.footer a{transition:color .18s ease,border-color .18s ease,background-color .18s ease}
+.desktopNav a{position:relative;display:flex;align-items:center;min-height:44px}
+.desktopNav a::after{content:"";position:absolute;bottom:5px;left:0;right:0;height:2px;background:var(--red);transform:scaleX(0);transform-origin:left;transition:transform .22s var(--ease)}
+.primary,.secondary,.headerCall{border-radius:9px}
+.primary{box-shadow:0 7px 22px #d822302b}
+.serviceCard{border-radius:16px;border-color:#dededb;box-shadow:0 4px 14px #15171c08;transition:box-shadow .24s var(--ease),transform .24s var(--ease),border-color .24s}
+.serviceVisual .orbit{transition:opacity .35s ease}
+.serviceBody{min-width:0}
+.workshopCatalog{border-radius:16px;border-color:#dededb;box-shadow:0 4px 16px #15171c07}
+.catalogGroup h4{letter-spacing:-.01em}
+.catalogGroup li a{border-radius:9px;min-height:48px;transition:background .18s,border-color .18s,color .18s}
+.catalogIcon{border-radius:8px;transition:background .18s}
+.comparisonImage{border-radius:16px;box-shadow:0 12px 30px #0003}
+.comparisonDivider>span{box-shadow:0 0 0 4px #ffffff25,0 3px 14px #0008}
+.stepIcon{border-radius:12px;background:#ffffff06}
+.contactInner,.quoteBanner{border-radius:16px}
+.contactLine:hover{color:white}
+.home :global(.fek-motion-pending):focus-within{opacity:1;transform:none}
+@media(min-width:701px){
+ .serviceGrid>article:nth-child(2):global(.fek-motion-visible),.steps>li:nth-child(2):global(.fek-motion-visible){animation-delay:55ms}
+ .serviceGrid>article:nth-child(3):global(.fek-motion-visible),.steps>li:nth-child(3):global(.fek-motion-visible){animation-delay:110ms}
+}
+@media(hover:hover) and (pointer:fine){
+ .desktopNav a:hover::after,.desktopNav a:focus-visible::after{transform:scaleX(1)}
+ .serviceCard:hover{transform:translateY(-3px);border-color:#d6a0a4;box-shadow:0 12px 30px #15171c13}
+ .serviceCard:hover .orbit{opacity:1}
+ .catalogGroup li a:hover .catalogIcon{background:#f4d0d2}
+ .contactLine:hover,.processLink:hover{color:#ff8790}
+}
+@media(hover:none){
+ .primary:hover,.secondary:hover{transform:none}
+ .primary:active,.secondary:active,.mobileNav a:active{transform:scale(.985)}
+}
+@media(max-width:700px){
+ .serviceCard{grid-template-columns:clamp(74px,23vw,100px) minmax(0,1fr)}
+ .serviceGrid{gap:12px}
+ .sectionHeading h2{font-size:clamp(39px,11vw,49px)}
+ .hero h1{font-size:clamp(45px,12.7vw,78px)}
+ .contact h2{font-size:clamp(36px,11vw,44px)}
+ .heroActions>a{min-width:0;white-space:normal;text-align:center}
+ .mobileNav{gap:8px;background:#111317f5}
+ .mobileNav a{border-radius:10px;transition:background .18s,transform .15s}
+ .mobileNav a:not(.mobileBooking):active{background:#ffffff13}
+ .mobileNav .mobileBooking{box-shadow:0 4px 14px #d8223026}
+ .catalogGroup li a{min-width:0}
+}
+@media(prefers-reduced-motion:reduce){
+ .home *,.home *::before,.home *::after{animation:none!important;transition:none!important}
+ .home :global(.fek-motion-pending){opacity:1;transform:none}
+}

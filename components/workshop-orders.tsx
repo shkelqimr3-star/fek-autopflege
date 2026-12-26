@@ -34,9 +34,9 @@ function WorkshopBoard({orders,onOpen}:{orders:WorkOrder[];onOpen:(o:WorkOrder)=
   <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-xl font-black">Werkstatt-Board</h2><p className="text-sm font-bold text-steel">{orders.length} Aufträge</p></div>
   {!orders.length&&<p role="status" className="fek-stock-panel text-sm font-bold text-steel">Keine passenden Aufträge</p>}
   <div className="grid min-w-0 grid-cols-1 items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">
-   {lanes.map(lane=><section key={lane.id} className={"fek-stock-panel min-w-0 !border-l-4 "+laneTone[lane.id]}>
+   {lanes.map(lane=><section key={lane.id} className={"fek-stock-panel fek-board-lane min-w-0 !border-l-4 "+laneTone[lane.id]}>
     <div className="flex items-center justify-between gap-2 pb-3"><h3 className="min-w-0 break-words font-black">{lane.label}</h3><span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-sm font-black tabular-nums dark:bg-white/10">{lane.orders.length}</span></div>
-    <div className="space-y-2">{lane.orders.map(o=><button type="button" key={o.id} onClick={()=>onOpen(o)} aria-label={"Auftrag "+o.number+" öffnen"} className="block w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-signal focus-visible:ring-2 focus-visible:ring-signal dark:border-white/10 dark:bg-white/5">
+    <div className="space-y-2">{lane.orders.map(o=><button type="button" key={o.id} onClick={()=>onOpen(o)} aria-label={"Auftrag "+o.number+" öffnen"} className="fek-board-card block w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-signal focus-visible:ring-2 focus-visible:ring-signal dark:border-white/10 dark:bg-white/5">
      <span className="flex flex-wrap items-center justify-between gap-1"><span className="break-all text-xs font-bold text-steel">{o.number}</span><span className="rounded border border-slate-200 px-2 py-1 text-xs font-bold dark:border-white/10">{workflowLabels[o.status]||o.status}</span></span>
      <strong className="mt-2 block break-words text-base">{displayPlate(o.vehicle.licensePlate)}</strong>
      <span className="block break-words text-sm font-semibold">{o.vehicle.brand} {o.vehicle.model}</span>
