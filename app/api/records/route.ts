@@ -335,7 +335,10 @@ export async function PUT(request: Request) {
           data.status=status;data.completedAt=["FERTIG","BEZAHLT","ABGEHOLT"].includes(status)?(await db.workOrder.findUnique({where:{id},select:{completedAt:true}}))?.completedAt||new Date():null;
         }
         if(!Object.keys(data).length)invalid("Keine Änderungen.");
-        await db.workOrder.update({where:{id},data});
+        if(permission.user?.role==="MECHANIC"&&values.status!==undefined){
+          const updated=await db.workOrder.updateMany({where:{id,status:{notIn:["BEZAHLT","ABGEHOLT"]}},data});
+          if(updated.count!==1)return NextResponse.json({error:"Auftrag nicht gefunden oder Zahlung/Abholung bereits abgeschlossen."},{status:409});
+        }else await db.workOrder.update({where:{id},data});
       }
     }
     if (kind === "appointment") {
@@ -399,9 +402,12 @@ export async function DELETE(request: Request) {
     }
     if (kind === "appointment") await db.appointment.delete({ where: { id } });
     if (kind === "order") {
-      if(await db.workOrderAcceptance.count({where:{workOrderId:id}})||await db.workOrderPhoto.count({where:{workOrderId:id}}))invalid("Auftrag enthält Fahrzeugdokumentation und kann nicht gelöscht werden.");
-      if(await db.workOrderPart.count({where:{workOrderId:id}})||await db.invoice.count({where:{workOrderId:id}}))invalid("Auftrag enthält Materialbuchungen oder Belege und kann nicht gelöscht werden.");
-      await db.workOrder.delete({where:{id}});
+      if(permission.user?.role!=="ADMIN")return NextResponse.json({error:"Nur Admins dürfen Aufträge löschen."},{status:403});
+      await db.$transaction(async(tx:any)=>{
+        if(await tx.workOrderAcceptance.count({where:{workOrderId:id}})||await tx.workOrderPhoto.count({where:{workOrderId:id}}))invalid("Auftrag enthält Fahrzeugdokumentation und kann nicht gelöscht werden.");
+        if(await tx.workOrderPart.count({where:{workOrderId:id}})||await tx.invoice.count({where:{workOrderId:id}}))invalid("Auftrag enthält Materialbuchungen oder Belege und kann nicht gelöscht werden.");
+        await tx.workOrder.delete({where:{id}});
+      },{isolationLevel:"Serializable"});
     }
     if (kind === "invoice") return NextResponse.json({error:"Belege dürfen nicht gelöscht werden. Bitte eine Korrektur mit der Buchhaltung abstimmen."},{status:403});
     if (kind === "part") {

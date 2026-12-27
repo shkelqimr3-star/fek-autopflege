@@ -197,15 +197,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
     return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", escape); };
   }, [mobileNavOpen, createKind]);
   const currentModule = visibleModules.find((module) => module.id === active) ?? visibleModules[0] ?? modules[0];
-  const updateOrderStatus = (orderId: string, status: string) => {
-    setOrderStatuses((current) => ({ ...current, [orderId]: status }));
-    fetch("/api/records", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "order", id: orderId, values: { status } })
-    })
-      .then(async response => {if(!response.ok)throw new Error();await refreshData();})
-      .catch(() => {setOrderStatuses(Object.fromEntries(appData.workOrders.map(o=>[o.id,o.status])));setError("Status konnte nicht gespeichert werden.");});
+  const updateOrderStatus = async (orderId:string,status:string) => {
+    await updateRecord("order",orderId,{status});
   };
 
   const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setQuery("");};
@@ -537,6 +530,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 setActive={navigateTo}
                 orderStatuses={orderStatuses}
                 onStatusChange={updateOrderStatus}
+                onOpenOrder={id=>{navigateTo("orders");setOrderFileId(id);}}
                 onBookingAction={handleBookingRequest}
               />
             )}
@@ -1012,13 +1006,15 @@ function Dashboard({
   setActive,
   orderStatuses,
   onStatusChange,
+  onOpenOrder,
   onBookingAction
 }: {
   data: AppData;
   role: UserRole;
   setActive: (module: (typeof modules)[number]["id"]) => void;
   orderStatuses: Record<string, string>;
-  onStatusChange: (orderId: string, status: string) => void;
+  onStatusChange: (orderId: string, status: string) => Promise<void>;
+  onOpenOrder:(id:string)=>void;
   onBookingAction: (id: string, action: OnlineRequestAction) => Promise<void>;
 }) {
   const openInvoices = data.invoices.filter(invoice => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
@@ -1034,7 +1030,7 @@ function Dashboard({
   ];
 
   if (role === "Mechanic") {
-    return <MechanicDashboard data={data} orderStatuses={orderStatuses} onStatusChange={onStatusChange} setActive={setActive} />;
+    return <MechanicDashboard data={data} orderStatuses={orderStatuses} onStatusChange={onStatusChange} onOpenOrder={onOpenOrder} setActive={setActive} />;
   }
 
   if (role === "Reception") {
@@ -1615,11 +1611,13 @@ function MechanicDashboard({
   data,
   orderStatuses,
   onStatusChange,
+  onOpenOrder,
   setActive
 }: {
   data: AppData;
   orderStatuses: Record<string, string>;
-  onStatusChange: (orderId: string, status: string) => void;
+  onStatusChange: (orderId: string, status: string) => Promise<void>;
+  onOpenOrder:(id:string)=>void;
   setActive: (module: (typeof modules)[number]["id"]) => void;
 }) {
   const activeJobs = data.workOrders.filter((order) => !["BEZAHLT", "ABGEHOLT"].includes(orderStatuses[order.id] ?? order.status));
@@ -1651,7 +1649,7 @@ function MechanicDashboard({
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <TouchAction icon={PlayCircle} label="Nächsten Job öffnen" onClick={() => setActive("orders")} />
+            <TouchAction icon={PlayCircle} label="Aufträge öffnen" onClick={() => setActive("orders")} />
             <TouchAction icon={PenLine} label="Fahrzeug Check-in" onClick={() => setActive("checkin")} />
             <TouchAction icon={Package} label="Teile prüfen" onClick={() => setActive("inventory")} />
             <TouchAction icon={ClipboardCheck} label="Inspektion" onClick={() => setActive("inspection")} />
@@ -1661,7 +1659,7 @@ function MechanicDashboard({
 
       <div className="grid gap-4 xl:grid-cols-2">
         {activeJobs.map((order) => (
-          <MechanicJobCard key={order.id} order={order} status={orderStatuses[order.id] ?? order.status} onStatusChange={onStatusChange} />
+          <MechanicJobCard key={order.id} order={order} status={orderStatuses[order.id] ?? order.status} onStatusChange={onStatusChange} onOpen={()=>onOpenOrder(order.id)} />
         ))}
       </div>
     </div>
@@ -1754,12 +1752,17 @@ function TouchAction({ icon: Icon, label, onClick }: { icon: ComponentType<{ cla
 function MechanicJobCard({
   order,
   status,
-  onStatusChange
+  onStatusChange,
+  onOpen
 }: {
   order: WorkOrder;
   status: string;
-  onStatusChange: (orderId: string, status: string) => void;
+  onStatusChange: (orderId: string, status: string) => Promise<void>;
+  onOpen:()=>void;
 }) {
+  const [saving,setSaving]=useState(false),[error,setJobError]=useState("");
+  const inFlight=useRef(false);
+  const change=async(next:string)=>{if(inFlight.current||next===status)return;inFlight.current=true;setSaving(true);setJobError("");try{await onStatusChange(order.id,next);}catch(e){setJobError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}finally{inFlight.current=false;setSaving(false);}};
   const fastStatuses = ["ANGENOMMEN", "DIAGNOSE_LAEUFT", "WARTET_AUF_TEILE", "IN_ARBEIT", "FERTIG"];
   return (
     <article className="animated-enter premium-card rounded-md p-4">
@@ -1777,7 +1780,7 @@ function MechanicJobCard({
           {fastStatuses.map((nextStatus) => (
             <button
               key={nextStatus}
-              onClick={() => onStatusChange(order.id, nextStatus)}
+              type="button" aria-pressed={status===nextStatus} disabled={saving||status===nextStatus} onClick={() => void change(nextStatus)}
               className={clsx(
                 "touch-button min-h-[68px] rounded-md border px-2 py-3 text-xs font-black transition hover:-translate-y-0.5",
                 status === nextStatus
@@ -1789,6 +1792,9 @@ function MechanicJobCard({
             </button>
           ))}
         </div>
+        {saving&&<p role="status" className="mt-2 text-sm text-steel">Status wird gespeichert…</p>}
+        {error&&<p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-300">{error}</p>}
+        <button type="button" className="fek-action secondary mt-3 w-full" disabled={saving} onClick={onOpen}>Auftrag öffnen <ArrowRight className="h-4 w-4"/></button>
       </div>
     </article>
   );

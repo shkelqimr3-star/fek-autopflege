@@ -592,3 +592,42 @@ html{scroll-behavior:smooth}
 .fek-kpi-link:hover{border-color:#d7192070!important}
 @media(min-width:1280px){.fek-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:640px){.fek-kpi-link{padding:12px;min-height:145px}.fek-kpi-link .card-body>span:first-child{flex-direction:column-reverse;gap:8px}.fek-kpi-link .card-body>span:first-child>span:last-child{width:34px;height:34px;box-shadow:none}.fek-kpi-link .card-body>span:first-child>span:last-child svg{width:18px;height:18px}.fek-kpi-link .fek-kpi-value{margin-top:5px}.fek-kpi-link .card-body>span:nth-child(2){font-size:12px;line-height:1.4}}
+
+/* Mobile-first work order actions; preserve content and intentional page scrolling. */
+.fek-order-status{display:inline-flex;align-items:center;font-size:12px;line-height:1.3;font-weight:750;border:1px solid #d6dbe2;border-radius:999px;padding:5px 9px;background:#edf0f4;color:#344054;max-width:100%;overflow-wrap:anywhere}
+.fek-order-status[data-tone=accepted]{color:#1d4ed8;background:#eff6ff;border-color:#bfdbfe}
+.fek-order-status[data-tone=waiting]{color:#92400e;background:#fffbeb;border-color:#fde68a}
+.fek-order-status[data-tone=working]{color:#9e1725;background:#fce8ea;border-color:#f5b7bf}
+.fek-order-status[data-tone=ready]{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
+.dark .fek-order-status{background:#263343;color:#e5e7eb;border-color:#425064}
+.dark .fek-order-status[data-tone=accepted]{color:#bfdbfe;background:#172b4c;border-color:#345d8c}
+.dark .fek-order-status[data-tone=waiting]{color:#fde68a;background:#382912;border-color:#6f5021}
+.dark .fek-order-status[data-tone=working]{color:#ffb6bc;background:#3a232b;border-color:#713841}
+.dark .fek-order-status[data-tone=ready]{color:#a7f3d0;background:#103329;border-color:#26634b}
+.fek-order-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.fek-order-summary>div{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:4px 8px;padding:12px;border:1px solid #dce1e8;border-radius:12px;background:#f7f8fa;min-width:0}
+.dark .fek-order-summary>div{background:#1b2532;border-color:#303948}
+.fek-order-summary svg{color:#667085}
+.fek-order-summary span{font-size:12px;color:#667085}.dark .fek-order-summary span{color:#b4bdc8}
+.fek-order-summary strong{grid-column:2;font-size:18px;font-variant-numeric:tabular-nums}
+.fek-order-status-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.fek-order-status-form .fek-action{min-height:48px}
+.fek-order-feedback{display:flex;align-items:center;gap:8px;padding:11px 12px;margin-top:12px;border:1px solid;border-radius:9px;font-size:13px;font-weight:650}
+.fek-order-feedback.success{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
+.fek-order-feedback.error{color:#b91c1c;background:#fef2f2;border-color:#fecaca}
+.dark .fek-order-feedback.success{color:#a7f3d0;background:#103329;border-color:#26634b}
+.dark .fek-order-feedback.error{color:#fecaca;background:#3a232b;border-color:#713841}
+.fek-order-jumps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
+.fek-order-jumps .fek-action{padding:9px 5px}
+.fek-order-section{scroll-margin-top:155px}
+.fek-order-section>.fek-order-material{margin-top:0}
+.fek-order-results{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.fek-order-sort{display:flex;align-items:center;position:relative;min-width:0}
+.fek-order-sort select{appearance:none;min-height:44px;padding:8px 29px 8px 10px;border:1px solid #d6dbe2;border-radius:9px;background:#f8fafc;color:#334155;font-weight:650;font-size:13px}
+.dark .fek-order-sort select{background:#1b2532;color:#e5e7eb;border-color:#3a4656}
+.fek-order-sort svg{position:absolute;right:9px;pointer-events:none}
+.fek-order-search-clear{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:8px;color:#667085}
+.fek-order-card:active{transform:scale(.99)}
+.fek-order-delete{color:#b91c1c!important}.dark .fek-order-delete{color:#fca5a5!important}
+@media(max-width:640px){.fek-order-filters{display:flex;flex-wrap:wrap;gap:5px}.fek-order-filters button{min-height:44px;padding:7px 9px;font-size:12px}.fek-order-status-form{grid-template-columns:minmax(0,1fr)}.fek-order-status-form select,.fek-order-sort select{font-size:16px}.fek-order-jumps .fek-action{font-size:12px;gap:4px}}
+@media(min-width:1024px){.fek-order-section{scroll-margin-top:100px}}

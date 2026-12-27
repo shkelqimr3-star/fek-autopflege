@@ -79,6 +79,30 @@ export function customerRecords(data:AppData,id:string,role:UserRole){
     invoices:role==="Mechanic"?[]:data.invoices.filter(i=>i.customer.id===id).sort((a,b)=>Date.parse(b.issuedAt)-Date.parse(a.issuedAt))
   };
 }
+const searchNormalize=(value:string)=>value.toLocaleLowerCase("de-DE").replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const compact=(value:string)=>searchNormalize(value).replace(/[^a-z0-9]/g,"");
 export function orderMatches(order:WorkOrder,query:string){
-  return [order.number,order.customer.name,order.vehicle.licensePlate,order.vehicle.brand,order.vehicle.model,order.customerComplaint].filter(Boolean).join(" ").toLowerCase().includes(query.trim().toLowerCase());
+  const words=searchNormalize([order.number,order.customer.name,order.vehicle.licensePlate,order.vehicle.brand,order.vehicle.model,order.customerComplaint,order.diagnosis,order.workPerformed,workflowLabels[order.status]||order.status].filter(Boolean).join(" "));
+  const identifiers=[compact(order.number),compact(order.vehicle.licensePlate||"")];
+  const terms=searchNormalize(query.trim()).split(/\s+/).filter(Boolean);
+  return terms.every(term=>words.includes(term)||(/\d/.test(term)&&identifiers.some(id=>id.includes(compact(term)))))||
+    (terms.length>0&&/\d/.test(query)&&identifiers.some(id=>id===compact(query)));
+}
+
+export type OrderFilter="all"|"active"|"waiting"|"ready"|"collected";
+export function orderInFilter(status:string,filter:OrderFilter){
+  return filter==="all"||filter==="active"&&!closedOrder(status)||filter==="waiting"&&status==="WARTET_AUF_TEILE"||filter==="ready"&&["FERTIG","BEZAHLT"].includes(status)||filter==="collected"&&status==="ABGEHOLT";
+}
+export function orderStatusOptions(status:string,canCloseOrder:boolean):string[]{
+  if(!canCloseOrder&&["BEZAHLT","ABGEHOLT"].includes(status))return [status];
+  return orderStatuses.filter(s=>canCloseOrder||!["BEZAHLT","ABGEHOLT"].includes(s));
+}
+export type OrderSort="newest"|"oldest"|"status";
+export function sortWorkshopOrders<T extends {status:string;createdAt?:string|null;number:string}>(orders:readonly T[],sort:OrderSort){
+ const timestamp=(value?:string|null)=>{const t=Date.parse(value||"");return Number.isFinite(t)?t:0;};
+ const rank=(status:string)=>{const i=orderStatuses.findIndex(s=>s===status);return i<0?orderStatuses.length:i;};
+ return [...orders].sort((a,b)=>{
+  const dates=timestamp(b.createdAt)-timestamp(a.createdAt);
+  return (sort==="status"?rank(a.status)-rank(b.status)||dates:sort==="oldest"?-dates:dates)||b.number.localeCompare(a.number,"de",{numeric:true});
+ });
 }
