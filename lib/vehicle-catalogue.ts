@@ -1,5 +1,18 @@
 import type { RegistrationFields } from "./vehicle-registration";
-export type CatalogueEntry={fields:RegistrationFields;referenceYear?:string;source:"Werkstattbestand"|"EEA";engine?:string};
+export type CataloguePublicInfo={generation?:string;variant?:string;yearFrom:number;yearTo:number|null;fuelOptions?:string[];powerPs?:number;powerBhp?:number;publishedKw?:number;body?:string;seats?:number;sourceUrl:string};
+export type CatalogueEntry={fields:RegistrationFields;referenceYear?:string;source:"Werkstattbestand"|"EEA"|"autoseeker.eu"|"cardata.wiki";engine?:string;publicInfo?:CataloguePublicInfo};
+export function catalogueYearLabel(e:CatalogueEntry):string|undefined{
+ const p=e.publicInfo;return p?p.yearFrom+"–"+(p.yearTo??"offen"):e.referenceYear;
+}
+export function cataloguePowerLabel(e:CatalogueEntry):string|undefined{
+ const p=e.publicInfo;if(e.fields.powerKw)return e.fields.powerKw+" kW";
+ if(p?.publishedKw)return p.publishedKw+" kW (Katalogwert)";
+ if(p?.powerBhp)return p.powerBhp+" bhp (≈ "+Math.round(p.powerBhp*0.745699872)+" kW)";
+ if(p?.powerPs)return p.powerPs+" PS (Beispielmotor)";
+}
+export function catalogueEntryLabel(e:CatalogueEntry):string{
+ const p=e.publicInfo;return [e.fields.brand,e.fields.model,p?.generation&&p.generation!==e.fields.model?p.generation:undefined,p?.variant,cataloguePowerLabel(e),e.fields.displacementCc?e.fields.displacementCc+" cm³":undefined,e.fields.fuelType,catalogueYearLabel(e),e.source].filter(Boolean).join(" · ");
+}
 export type CatalogueQuery={brand?:string;model?:string;hsn?:string;tsn?:string;powerKw?:string;fuelType?:string;year?:string;displacementCc?:string;prefix?:string};
 const clean=(v:unknown,max=60)=>typeof v==="string"?v.trim().slice(0,max):"";
 const norm=(v:unknown)=>clean(v).normalize("NFKC").toUpperCase();
@@ -37,13 +50,16 @@ export function fromWorkshop(r:Record<string,unknown>):CatalogueEntry|null{
 }
 export function matchesCatalogue(e:CatalogueEntry,q:CatalogueQuery){
  const f=e.fields;
- return (!q.brand||norm(f.brand).includes(q.brand))&&(!q.model||norm(f.model).includes(q.model))&&
+ const p=e.publicInfo;
+ const powerEstimate=e.source==="cardata.wiki"&&p?.powerBhp?Math.round(p.powerBhp*0.745699872):undefined;
+ return (!q.prefix||e.source==="Werkstattbestand")&&(!q.brand||norm(f.brand).includes(q.brand))&&(!q.model||[f.model,p?.generation,p?.variant].some(v=>norm(v).includes(q.model!)))&&
  (!q.hsn||f.hsn===q.hsn)&&(!q.tsn||!!f.tsn&&f.tsn.startsWith(q.tsn))&&
- (!q.powerKw||f.powerKw===q.powerKw)&&(!q.displacementCc||f.displacementCc===q.displacementCc)&&
- (!q.fuelType||norm(f.fuelType)===q.fuelType)&&(!q.year||!!e.referenceYear&&e.referenceYear===q.year);
+ (!q.powerKw||(f.powerKw?f.powerKw===q.powerKw:powerEstimate!==undefined&&Math.abs(Number(q.powerKw)-powerEstimate)<=1))&&(!q.displacementCc||f.displacementCc===q.displacementCc)&&
+ (!q.fuelType||norm(f.fuelType)===q.fuelType||!!p?.fuelOptions?.some(v=>norm(v)===q.fuelType))&&
+ (!q.year||(p?Number(q.year)>=p.yearFrom&&Number(q.year)<=(p.yearTo??2026):!!e.referenceYear&&e.referenceYear===q.year));
 }
 export function uniqueCatalogue(rows:CatalogueEntry[]):CatalogueEntry[]{
- const seen=new Set<string>();return rows.filter(e=>{const key=JSON.stringify([e.fields,e.referenceYear,e.engine,e.source]);if(seen.has(key))return false;seen.add(key);return true;});
+ const seen=new Set<string>();return rows.filter(e=>{const key=JSON.stringify([e.fields,e.referenceYear,e.engine,e.source,e.publicInfo]);if(seen.has(key))return false;seen.add(key);return true;});
 }
 // RFC-style CSV with comma/semicolon/tab delimiter, including escaped quotes.
 function readCsv(text:string):string[][]{

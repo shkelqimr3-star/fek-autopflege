@@ -4,6 +4,7 @@ import {COOKIE_NAME,readSession} from "@/lib/auth";
 import {getDb} from "@/lib/db";
 import {boundedJson,rateLimit,requestError,RequestError} from "@/lib/request-security";
 import {catalogueQuery,fromWorkshop,matchesCatalogue,uniqueCatalogue,type CatalogueEntry} from "@/lib/vehicle-catalogue";
+import {searchSharedCatalogue,sharedCatalogueCount} from "@/lib/shared-vehicle-catalogue";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function POST(request:Request){
@@ -24,6 +25,7 @@ export async function POST(request:Request){
   if(q.year)where.year=Number(q.year);
   const rows=await getDb().vehicle.findMany({where,select:{brand:true,model:true,hsn:true,tsn:true,typeVariant:true,powerKw:true,displacementCc:true,fuelType:true,year:true,engine:true},take:501,orderBy:{brand:"asc"}});
   const candidates=uniqueCatalogue((rows as Record<string,unknown>[]).map(fromWorkshop).filter((e):e is CatalogueEntry=>!!e).filter(e=>matchesCatalogue(e,q)));
-  return NextResponse.json({candidates:candidates.slice(0,100),truncated:rows.length>500||candidates.length>100},{headers:{"Cache-Control":"private, no-store"}});
+  const combined=uniqueCatalogue([...candidates,...searchSharedCatalogue(q)]);
+  return NextResponse.json({candidates:combined.slice(0,100),truncated:rows.length>500||combined.length>100,total:combined.length,sharedCount:sharedCatalogueCount},{headers:{"Cache-Control":"private, no-store"}});
  }catch(e){return requestError(e);}
 }
