@@ -46,3 +46,12 @@ export function berlinDayBounds(now: Date) {
   next.setUTCDate(next.getUTCDate()+1);
   return { start: berlinBookingDate(date,"00:00")!, end: berlinBookingDate(next.toISOString().slice(0,10),"00:00")! };
 }
+
+/** Start-inclusive/end-exclusive calendar month in the workshop's time zone. */
+export function berlinMonthBounds(now: Date) {
+  const {date}=berlinParts(now);
+  const first=date.slice(0,7)+"-01";
+  const next=new Date(first+"T00:00:00Z");
+  next.setUTCMonth(next.getUTCMonth()+1);
+  return {start:berlinBookingDate(first,"00:00")!,end:berlinBookingDate(next.toISOString().slice(0,10),"00:00")!};
+}

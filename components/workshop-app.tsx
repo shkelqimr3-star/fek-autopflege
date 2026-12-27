@@ -44,6 +44,7 @@ import { CheckIn } from "@/components/check-in";
 import { PasswordChange } from "@/components/password-change";
 import { WorkshopOrders } from "@/components/workshop-orders";
 import { localDateTime } from "@/lib/workshop-workflow";
+import { summarizeOrders, summarizeAppointments } from "@/lib/dashboard-metrics";
 import { VehicleVinLookup } from "@/components/vehicle-vin-lookup";
 import { VehicleRegistrationScan } from "@/components/vehicle-registration-scan";
 import { applyRegistrationToForm } from "@/lib/vehicle-registration";
@@ -1020,53 +1021,16 @@ function Dashboard({
   onStatusChange: (orderId: string, status: string) => void;
   onBookingAction: (id: string, action: OnlineRequestAction) => Promise<void>;
 }) {
-  const openInvoices = data.invoices.filter((invoice) => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
-  const lowStock = data.parts.filter((part) => part.quantity <= part.lowStockAt).length;
-  const activeOrders = data.workOrders.filter((order) => ["DIAGNOSE_LAEUFT", "WARTET_AUF_TEILE", "IN_ARBEIT"].includes(orderStatuses[order.id] ?? order.status)).length;
-  const isCleanInstall =
-    data.customers.length === 0 &&
-    data.vehicles.length === 0 &&
-    data.appointments.length === 0 &&
-    data.workOrders.length === 0 &&
-    data.invoices.length === 0 &&
-    data.bookingRequests.length === 0;
-
-  if (isCleanInstall) {
-    return (
-      <EmptyState
-        icon={Gauge}
-        title={`${role} Dashboard ist bereit`}
-        description="WerkstattPlan enthält keine Demo-Daten mehr. Starten Sie mit echten F.E.K Autopflege Kunden, Fahrzeugen und Aufträgen."
-        action={role === "Mechanic" ? "Fahrzeug Check-in öffnen" : role === "Reception" ? "Neuen Kunden anlegen" : "Erste Daten erfassen"}
-        onAction={() => setActive(role === "Mechanic" ? "checkin" : "customers")}
-      />
-    );
-  }
+  const openInvoices = data.invoices.filter(invoice => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
+  const lowStock = data.parts.filter(part => part.quantity <= part.lowStockAt).length;
+  const orders = summarizeOrders(data.workOrders,orderStatuses);
+  const appointments = summarizeAppointments(data.todayAppointments);
+  const openReminders=data.reminders.filter(reminder=>!reminder.done);
   const stats = [
-    {
-      label: "Heutige Termine",
-      value: data.todayAppointments.length,
-      icon: CalendarDays,
-      detail: "Annahme & Übergabe"
-    },
-    {
-      label: "Offene Aufträge",
-      value: data.metrics.openWorkOrders,
-      icon: ClipboardList,
-      detail: `${activeOrders} aktiv in Bearbeitung`
-    },
-    {
-      label: "Heute fertig",
-      value: data.metrics.completedToday,
-      icon: CheckCircle2,
-      detail: "Abgeschlossen & dokumentiert"
-    },
-    {
-      label: "Monatsumsatz",
-      value: currency.format(data.metrics.monthlyRevenue),
-      icon: BadgeEuro,
-      detail: `${openInvoices} offene Belege`
-    }
+    {label:"Heutige Termine", value:appointments.total, icon:CalendarDays, detail:`${appointments.pending.length} offen · ${appointments.completed} erledigt`, target:"calendar" as const},
+    {label:"Offene Aufträge", value:orders.open, icon:ClipboardList, detail:`${orders.working} in Arbeit · ${orders.waiting} warten`, target:"orders" as const},
+    {label:"Heute fertig", value:data.metrics.completedToday, icon:CheckCircle2, detail:"Abgeschlossene Arbeiten", target:"orders" as const},
+    {label:"Bezahlte Rechnungen", value:currency.format(data.metrics.monthlyRevenue), icon:BadgeEuro, detail:"In diesem Monat ausgestellt", target:"reports" as const}
   ];
 
   if (role === "Mechanic") {
@@ -1082,38 +1046,38 @@ function Dashboard({
       <section className="animated-enter premium-card rounded-md p-4 sm:p-5">
         <div className="card-body grid gap-5 xl:grid-cols-[1.25fr_0.75fr] xl:items-center">
           <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-md border border-signal/20 bg-signal/10 px-3 py-1 text-xs font-black uppercase tracking-[0.16em] text-signal">
-              <Sparkles className="h-3.5 w-3.5" />
-              Service Command Center
+            <p className="mb-2 text-sm font-bold text-steel">{new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date())}</p>
+            <h2 className="text-2xl font-black tracking-tight sm:text-4xl">Tagesübersicht</h2>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" className="fek-action primary" onClick={()=>setActive("checkin")}><PenLine className="h-4 w-4"/>Check-in</button>
+              <button type="button" className="fek-action secondary" onClick={()=>setActive("customers")}><Users className="h-4 w-4"/>Kunden</button>
+              <button type="button" className="fek-action secondary" onClick={()=>setActive("calendar")}><CalendarDays className="h-4 w-4"/>Kalender</button>
             </div>
-            <h2 className="text-2xl font-black tracking-tight sm:text-4xl">F.E.K Autopflege Tagessteuerung</h2>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-steel">
-              Alle aktiven Vorgänge, Termine, Erinnerungen und Belege auf einer präzisen Werkstattansicht.
-            </p>
           </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <StatusPill label="Werkstattplätze" value={`${data.metrics.workshopVehicles.length} belegt`} />
+            <StatusPill label="Fahrzeuge vor Ort" value={`${orders.vehicles.length}`} />
             <StatusPill label="Teilewarnung" value={`${lowStock} niedrig`} />
-            <StatusPill label="Zahlung" value={`${openInvoices} offen`} />
-            <StatusPill label="Prüfberichte" value={`${data.inspections.length} aktiv`} />
+            <StatusPill label="Rechnungen" value={`${openInvoices} offen`} />
+            <StatusPill label="Erinnerungen" value={`${openReminders.length} offen`} />
           </div>
         </div>
       </section>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="fek-kpi-grid grid gap-3 xl:grid-cols-4">
         {stats.map((stat, index) => (
-          <KpiCard key={stat.label} stat={stat} index={index} />
+          <KpiCard key={stat.label} stat={stat} index={index} onClick={()=>setActive(stat.target)} />
         ))}
       </div>
 
-      <OperationsStrip data={data} />
+      <OperationsStrip intake={appointments.pending.length} orders={orders} />
 
       {role === "Admin" && <div id="online-requests" className="scroll-mt-40"><BookingRequestsPanel requests={data.bookingRequests} onAction={onBookingAction} /></div>}
 
       <div className="grid gap-5 xl:grid-cols-[1.35fr_0.85fr]">
-        <Panel title="Heute in der Annahme" action={`${data.todayAppointments.length} Termine`}>
+        <Panel title="Heute in der Annahme" action={`${appointments.pending.length} offen`}>
           <div className="space-y-3">
-            {data.todayAppointments.map((appointment) => (
+            {appointments.pending.length===0&&<p className="text-sm text-steel">Keine offenen Termine heute.</p>}
+            {appointments.pending.map((appointment) => (
               <Row key={appointment.id}>
                 <div>
                   <div className="font-bold">{formatTime(appointment.startsAt)} - {appointment.title}</div>
@@ -1126,13 +1090,14 @@ function Dashboard({
             ))}
           </div>
         </Panel>
-        <Panel title="Fahrzeuge in der Werkstatt" action={`${data.metrics.workshopVehicles.length} aktiv`}>
+        <Panel title="Fahrzeuge in der Werkstatt" action={`${orders.vehicles.length} vor Ort`}>
           <div className="space-y-2">
-            {data.metrics.workshopVehicles.map((vehicle) => (
-              <div key={vehicle} className="scan-line rounded-md border border-slate-200 bg-slate-100 px-3 py-3 text-sm font-semibold shadow-sm dark:border-white/10 dark:bg-white/10">
+            {orders.vehicles.length===0&&<p className="text-sm text-steel">Aktuell keine Fahrzeuge in der Werkstatt.</p>}
+            {orders.vehicles.map((vehicle) => (
+              <div key={vehicle.id} className="scan-line rounded-md border border-slate-200 bg-slate-100 px-3 py-3 text-sm font-semibold shadow-sm dark:border-white/10 dark:bg-white/10">
                 <div className="flex items-center gap-2">
                   <Car className="h-4 w-4 text-signal" />
-                  <span>{vehicle}</span>
+                  <span>{displayPlate(vehicle.licensePlate)} · {vehicle.brand} {vehicle.model}</span>
                 </div>
               </div>
             ))}
@@ -1140,7 +1105,8 @@ function Dashboard({
         </Panel>
       </div>
       <Panel title="Anstehende Erinnerungen" action="TÜV, Öl, Bremsen">
-        <ReminderGrid reminders={data.reminders} />
+        {openReminders.length ? <ReminderGrid reminders={openReminders} /> : <p className="text-sm text-steel">Keine offenen Erinnerungen.</p>}
+        <button type="button" className="fek-action secondary mt-3 w-full" onClick={()=>setActive("reminders")}>Erinnerungen öffnen <ArrowRight className="h-4 w-4"/></button>
       </Panel>
     </div>
   );
@@ -1148,7 +1114,8 @@ function Dashboard({
 
 function KpiCard({
   stat,
-  index
+  index,
+  onClick
 }: {
   stat: {
     label: string;
@@ -1157,32 +1124,34 @@ function KpiCard({
     detail: string;
   };
   index: number;
+  onClick:()=>void;
 }) {
   const Icon = stat.icon;
   return (
-    <article className={clsx("animated-enter kpi-card premium-card rounded-md p-4", index === 1 && "stagger-1", index === 2 && "stagger-2", index === 3 && "stagger-3")}>
-      <div className="card-body flex h-full flex-col">
-        <div className="flex items-start justify-between gap-3">
-          <div>
+    <button type="button" onClick={onClick} className={clsx("fek-kpi-link animated-enter kpi-card premium-card rounded-md p-4 text-left w-full", index === 1 && "stagger-1", index === 2 && "stagger-2", index === 3 && "stagger-3")}>
+      <span className="card-body flex h-full flex-col">
+        <span className="flex items-start justify-between gap-3">
+          <span>
             <span className="text-xs font-black uppercase tracking-[0.14em] text-steel">{stat.label}</span>
-            <div className="mt-3 text-3xl font-black tracking-tight">{stat.value}</div>
-          </div>
-          <div className="grid h-11 w-11 place-items-center rounded-md bg-ink text-white shadow-lg shadow-ink/20 dark:bg-white dark:text-ink">
+            <span className="fek-kpi-value block mt-3 text-3xl font-black tracking-tight tabular-nums">{stat.value}</span>
+          </span>
+          <span className="grid h-11 w-11 place-items-center rounded-md bg-ink text-white shadow-lg shadow-ink/20 dark:bg-white dark:text-ink">
             <Icon className="h-5 w-5" />
-          </div>
-        </div>
-        <p className="mt-3 text-sm font-semibold text-graphite dark:text-slate-200">{stat.detail}</p>
-      </div>
-    </article>
+          </span>
+        </span>
+        <span className="mt-3 text-sm font-semibold text-graphite dark:text-slate-200">{stat.detail}</span>
+        <ArrowRight className="mt-auto self-end h-4 w-4 text-signal" aria-hidden="true"/>
+      </span>
+    </button>
   );
 }
 
-function OperationsStrip({ data }: { data: AppData }) {
+function OperationsStrip({ intake,orders }: { intake:number;orders:ReturnType<typeof summarizeOrders> }) {
   const lanes = [
-    { label: "Annahme", value: data.todayAppointments.length, helper: "Termine heute" },
-    { label: "Diagnose", value: data.workOrders.filter((order) => order.status === "DIAGNOSE_LAEUFT").length, helper: "laufend" },
-    { label: "Teile", value: data.workOrders.filter((order) => order.status === "WARTET_AUF_TEILE").length, helper: "wartend" },
-    { label: "Auslieferung", value: data.workOrders.filter((order) => ["FERTIG", "BEZAHLT"].includes(order.status)).length, helper: "bereit" }
+    { label: "Annahme", value: intake, helper: "offene Termine" },
+    { label: "Diagnose", value: orders.diagnosing, helper: "laufend" },
+    { label: "Teile", value: orders.waiting, helper: "wartend" },
+    { label: "Auslieferung", value: orders.ready, helper: "bereit" }
   ];
 
   return (
@@ -1700,6 +1669,7 @@ function MechanicDashboard({
 }
 
 function ReceptionDashboard({ data, setActive }: { data: AppData; setActive: (module: (typeof modules)[number]["id"]) => void }) {
+  const appointments=summarizeAppointments(data.todayAppointments);
   if (data.customers.length === 0 && data.appointments.length === 0) {
     return (
       <EmptyState
@@ -1736,9 +1706,10 @@ function ReceptionDashboard({ data, setActive }: { data: AppData; setActive: (mo
       </section>
 
       <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
-        <Panel title="Nächste Annahmen" action={`${data.todayAppointments.length} heute`}>
+        <Panel title="Nächste Annahmen" action={`${appointments.pending.length} offen`}>
           <div className="space-y-3">
-            {data.todayAppointments.map((appointment) => (
+            {appointments.pending.length===0&&<p className="text-sm text-steel">Keine offenen Termine heute.</p>}
+            {appointments.pending.map((appointment) => (
               <Row key={appointment.id}>
                 <div>
                   <div className="text-lg font-black">{formatTime(appointment.startsAt)} · {appointment.customer.name}</div>

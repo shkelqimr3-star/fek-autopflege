@@ -1,19 +1,20 @@
 import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED } from "./online-request";
 import { invoicingEnabled } from "@/lib/invoicing-availability";
-import { storedBookingDate, berlinDayBounds } from "@/lib/booking-time";
-import { endOfMonth, startOfMonth } from "date-fns";
+import { storedBookingDate, berlinDayBounds, berlinMonthBounds } from "@/lib/booking-time";
+import { summarizeOrders } from "@/lib/dashboard-metrics";
+import { displayPlate } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth";
-import type { AppData } from "@/lib/workshop-types";
+import type { AppData, WorkOrder } from "@/lib/workshop-types";
 export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
   const prisma = getDb();
   const admin=role==="ADMIN", mechanic=role==="MECHANIC", reception=role==="RECEPTION";
   const workOrderFields={id:true,number:true,customerId:true,vehicleId:true,customerComplaint:true,diagnosis:true,workPerformed:true,laborHours:true,mechanicNotes:true,status:true,completedAt:true,createdAt:true};
   const invoiceFields={id:true,number:true,customerId:true,workOrderId:true,type:true,laborCost:true,partsCost:true,discount:true,vatRate:true,total:true,status:true,issuedAt:true};
   const bookingFields={id:true,customerName:true,phone:true,whatsapp:true,email:true,preferredDate:true,preferredTime:true,serviceType:true,message:true,gdprConsent:true,vehicleBrand:true,vehicleModel:true,licensePlate:true,mileage:true,status:true,createdAt:true};
-    const {start:todayStart,end:todayEnd}=berlinDayBounds(new Date());
-    const monthStart = startOfMonth(new Date());
-    const monthEnd = endOfMonth(new Date());
+    const now=new Date();
+    const {start:todayStart,end:todayEnd}=berlinDayBounds(now);
+    const {start:monthStart,end:monthEnd}=berlinMonthBounds(now);
 
     const [
       customers,
@@ -48,13 +49,12 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
       admin ? prisma.staffUser.findMany({ select: { id: true, name: true, email: true, role: true }, orderBy: { role: "asc" } }) : Promise.resolve([]),
       prisma.companySettings.findFirst({select:{id:true,companyName:true,address:true,phone:true,email:true,website:true,taxNumber:true,vatRate:true,invoicePrefix:true,nextInvoiceNumber:true,openingHours:true,weekendAvailability:true,updatedAt:true}}),
       prisma.workOrder.count({ where: { completedAt: { gte: todayStart, lt: todayEnd } } }),
-      admin ? prisma.invoice.findMany({ where: { status: "BEZAHLT", type: "Rechnung", issuedAt: { gte: monthStart, lte: monthEnd } } }) : Promise.resolve([])
+      admin ? prisma.invoice.findMany({ where: { status: "BEZAHLT", type: "Rechnung", issuedAt: { gte: monthStart, lt: monthEnd } } }) : Promise.resolve([])
     ]);
 
     const monthlyRevenue = monthlyPaidInvoices.reduce((sum: number, invoice: any) => sum + invoice.total, 0);
-    const workshopVehicles = workOrders
-      .filter((order: any) => ["ANGENOMMEN", "DIAGNOSE_LAEUFT", "WARTET_AUF_TEILE", "IN_ARBEIT", "FERTIG"].includes(order.status))
-      .map((order: any) => `${order.vehicle.licensePlate} ${order.vehicle.brand} ${order.vehicle.model}`);
+    const orderSummary = summarizeOrders(workOrders as Pick<WorkOrder,"id"|"status"|"vehicle">[]);
+    const workshopVehicles = orderSummary.vehicles.map(vehicle => `${displayPlate(vehicle.licensePlate)} · ${vehicle.brand} ${vehicle.model}`);
 
     const redact=(key:string,value:any)=>{
       if(["photoBefore","photoAfter","photos","logoDataUrl","snapshot"].includes(key))return "";
@@ -95,7 +95,7 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
           weekendAvailability: true
         },
         metrics: {
-          openWorkOrders: workOrders.filter((order: any) => !["FERTIG", "BEZAHLT", "ABGEHOLT"].includes(order.status)).length,
+          openWorkOrders: orderSummary.open,
           completedToday,
           monthlyRevenue,
           workshopVehicles

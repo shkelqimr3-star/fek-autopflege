@@ -582,3 +582,13 @@ html{scroll-behavior:smooth}
 @media(prefers-reduced-motion:reduce){
  .fek-admin :is(.animated-enter,.fek-module-content,.fek-create-dialog,.fek-drawer,.metric-fill),.fek-book :is(.fek-step,.fek-book-intro,.fek-success){animation:none!important}
 }
+
+/* Dashboard figures stay readable with long currency values and narrow phones. */
+.fek-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fek-kpi-link{min-width:0;display:block;cursor:pointer}
+.fek-kpi-link .card-body{min-width:0}
+.fek-kpi-link .card-body>span:first-child>span:first-child{min-width:0}
+.fek-kpi-link .fek-kpi-value{font-size:clamp(23px,3vw,30px);overflow-wrap:anywhere}
+.fek-kpi-link:hover{border-color:#d7192070!important}
+@media(min-width:1280px){.fek-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:640px){.fek-kpi-link{padding:12px;min-height:145px}.fek-kpi-link .card-body>span:first-child{flex-direction:column-reverse;gap:8px}.fek-kpi-link .card-body>span:first-child>span:last-child{width:34px;height:34px;box-shadow:none}.fek-kpi-link .card-body>span:first-child>span:last-child svg{width:18px;height:18px}.fek-kpi-link .fek-kpi-value{margin-top:5px}.fek-kpi-link .card-body>span:nth-child(2){font-size:12px;line-height:1.4}}
