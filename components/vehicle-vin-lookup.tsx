@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {Search,Check} from "lucide-react";
+import {VehicleCatalogueLookup} from "./vehicle-catalogue-lookup";
 import {normalizeVin,vinPattern,vinLookupRequest,filterVinCandidates,type VinLookupResult,type VinCandidateFilters} from "@/lib/vin-lookup";
 import {registrationLabels,type RegistrationFields,type RegistrationKey} from "@/lib/vehicle-registration";
 
@@ -11,8 +12,8 @@ export function VehicleVinLookup({onApply,initialVin=""}:{onApply:(fields:Regist
  const pending=useRef<AbortController|null>(null);
  useEffect(()=>()=>{pending.current?.abort();},[]);
  const pattern=vinPattern(vin);
- async function lookup(full:boolean){
-  const payload=vinLookupRequest(vin,full);
+ async function lookup(){
+  const payload=vinLookupRequest(vin,false);
   if(!payload||pending.current)return;
   const controller=new AbortController();pending.current=controller;setBusy(true);setError("");setResult(null);setApplied(false);setSelected("");setFilters(emptyFilters);
   try{
@@ -37,9 +38,9 @@ export function VehicleVinLookup({onApply,initialVin=""}:{onApply:(fields:Regist
    <input type="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={24} className="fek-edit-input mt-1 w-full" placeholder="17 Zeichen eingeben" value={vin} disabled={busy} onChange={e=>{setVin(normalizeVin(e.target.value));setResult(null);setError("");setApplied(false);setSelected("");setFilters(emptyFilters);}}/>
   </label>
   <p className="mt-1 text-xs text-steel">{normalizeVin(vin).length}/17 Zeichen · Keine I, O oder Q</p>
-  <p className="mt-2 text-xs text-steel">Die vollständige FIN wird bei der ersten Suchoption an AutoRef (Europa) übermittelt, falls aktiviert. NHTSA vPIC erhält ausschließlich ein maskiertes FIN-Muster. Für die Suche ohne Seriennummer bitte die zweite Option wählen.</p>
-  <button type="button" className="fek-action primary mt-3 w-full" disabled={busy||!pattern} onClick={()=>void lookup(true)}><Search size={17}/>{busy?"Fahrzeug wird gesucht …":"Mit vollständiger FIN suchen"}</button>
-  <button type="button" className="fek-action secondary mt-2 w-full" disabled={busy||!pattern} onClick={()=>void lookup(false)}>Nur mit FIN-Muster suchen</button>
+  <div className="mt-3"><VehicleCatalogueLookup vin={normalizeVin(vin)} onApply={onApply}/></div>
+  <p className="mt-2 text-xs text-steel">Kostenlose Ersatzsuche NHTSA vPIC: Nur ein maskiertes FIN-Muster wird übermittelt. EU-Fahrzeuge werden teilweise nicht vollständig erkannt.</p>
+  <button type="button" className="fek-action secondary mt-2 w-full" disabled={busy||!pattern} onClick={()=>void lookup()}><Search size={17}/>{busy?"Fahrzeug wird gesucht …":"Kostenlose FIN-Ersatzsuche (NHTSA)"}</button>
   {error&&<p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
   {result&&<div className="mt-3 rounded border border-slate-200 bg-white p-3 dark:border-white/10 dark:bg-slate-900">
    <strong>{keys.length||result.candidates?.length?"Gefundene Angaben · bitte prüfen":"Keine eindeutigen Fahrzeugdaten gefunden"}</strong><p className="mt-1 text-xs text-steel">Quelle: {result.source}</p>{result.notice&&<p role="status" className="mt-2 text-xs text-steel">{result.notice}</p>}
