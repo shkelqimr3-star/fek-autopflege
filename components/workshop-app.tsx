@@ -41,6 +41,7 @@ import { WorkshopCalendar } from "@/components/workshop-calendar";
 import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED, isQuoteStatus, type OnlineRequestAction } from "@/lib/online-request";
 import { BookingPhotoArchive } from "@/components/booking-photo-archive";
 import { CheckIn } from "@/components/check-in";
+import { PwaInstallPanel } from "@/components/pwa-install";
 import { PasswordChange } from "@/components/password-change";
 import { WorkshopOrders } from "@/components/workshop-orders";
 import { localDateTime } from "@/lib/workshop-workflow";
@@ -466,6 +467,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
         <div className="mx-auto grid max-w-[1500px] grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]">
           <aside className="sticky top-[65px] hidden h-[calc(100vh-65px)] overflow-y-auto border-r border-black/10 bg-white/75 px-4 py-5 backdrop-blur-xl dark:border-white/10 dark:bg-[#0d131b]/80 lg:block">
             <Navigation active={active} setActive={navigateTo} modules={visibleModules} />
+            <PwaInstallPanel />
           </aside>
 
           {mobileNavOpen && (
@@ -482,6 +484,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
                   active={active}
                   setActive={navigateTo}
                 />
+                <PwaInstallPanel />
                 <div className="mt-4 grid gap-2 border-t border-slate-200 pt-4 dark:border-white/10">
                   <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={exportData}><Download className="h-5 w-5"/> Daten exportieren</button>
                   <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={async()=>{const response=await fetch("/api/auth/logout",{method:"POST"});if(!response.ok){setError("Abmeldung fehlgeschlagen.");return;}setMobileNavOpen(false);clearPrivateData();setRole(null);}}><LogOut className="h-5 w-5"/> Abmelden</button>
@@ -626,6 +629,7 @@ function LoginScreen({
                 <p className="mt-4 max-w-xl text-sm leading-6 text-steel">
                   Internes System für Kunden, Termine, Fahrzeuge und Aufträge.
                 </p>
+                <PwaInstallPanel />
               </div>
               <button
                 onClick={() => setDark(!dark)}
