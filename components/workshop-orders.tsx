@@ -8,7 +8,7 @@ import type {Part} from "@/components/inventory";
 import {OrderMaterials} from "@/components/record-editor";
 import {closedOrder,nextOrderStatus,orderMatches,workflowLabels,groupWorkshopOrders,orderInFilter,orderStatusOptions,sortWorkshopOrders,type BoardLaneId,type OrderFilter,type OrderSort} from "@/lib/workshop-workflow";
 
-type Props={initialOrderId?:string|null;orders:WorkOrder[];parts:Part[];onEdit:(o:WorkOrder)=>void;onMaterials:(id:string,v:Record<string,string>)=>Promise<void>;onStatusChange:(id:string,status:string)=>Promise<void>;onCreate:()=>void;onDelete:(id:string)=>void;canCloseOrder:boolean};
+type Props={initialOrderId?:string|null;orders:WorkOrder[];allOrders?:WorkOrder[];parts:Part[];onEdit:(o:WorkOrder)=>void;onMaterials:(id:string,v:Record<string,string>)=>Promise<void>;onStatusChange:(id:string,status:string)=>Promise<void>;onCreate:()=>void;onDelete:(id:string)=>void;canCloseOrder:boolean};
 const filters: {id:OrderFilter;label:string}[]=[
  {id:"all",label:"Alle"},{id:"active",label:"Offen"},{id:"waiting",label:"Wartet auf Teile"},{id:"ready",label:"Abholbereit"},{id:"collected",label:"Abgeholt"}
 ];
@@ -19,7 +19,7 @@ function OrderStatus({status}:{status:string}) {
 const moveTo=(id:string)=>document.getElementById(id)?.scrollIntoView({block:"start",behavior:"instant"});
 const formatHours=(hours:number)=>new Intl.NumberFormat("de-DE",{maximumFractionDigits:2}).format(hours)+" h";
 
-export function WorkshopOrders({initialOrderId,orders,parts,onEdit,onMaterials,onStatusChange,onCreate,onDelete,canCloseOrder}:Props){
+export function WorkshopOrders({initialOrderId,orders,allOrders=orders,parts,onEdit,onMaterials,onStatusChange,onCreate,onDelete,canCloseOrder}:Props){
  const [query,setQuery]=useState(""),[filter,setFilter]=useState<OrderFilter>("all"),[id,setId]=useState<string|null>(initialOrderId??null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[view,setView]=useState<"board"|"list">("board");
  const [sort,setSort]=useState<OrderSort>("newest"),[draft,setDraft]=useState<{id:string;base:string;target:string}|null>(null);
  const inFlight=useRef(false),returnScroll=useRef<number|null>(null);
@@ -75,7 +75,7 @@ export function WorkshopOrders({initialOrderId,orders,parts,onEdit,onMaterials,o
     <div className="flex items-center justify-between gap-2 mb-3"><h3 className="text-lg font-black">Arbeitsdaten</h3></div>
     <div className="grid gap-3 sm:grid-cols-2">{[["Kundenwunsch",o.customerComplaint],["Diagnose",o.diagnosis],["Durchgeführte Arbeiten",o.workPerformed],["Interne Notizen",o.mechanicNotes]].map(([label,value])=><div key={label} className="fek-due-card"><span className="text-sm text-steel">{label}</span><p className="whitespace-pre-wrap break-words font-bold">{value||"Noch nicht erfasst"}</p></div>)}</div>
    </section>
-   <section id="order-material" className="fek-stock-panel fek-order-section"><OrderMaterials items={o.parts} parts={parts} editable={!closedOrder(o.status)&&!o.invoice} onSave={v=>onMaterials(o.id,v)}/></section>
+   <section id="order-material" className="fek-stock-panel fek-order-section"><OrderMaterials items={o.parts} parts={parts} vehicle={o.vehicle} orders={allOrders} editable={!closedOrder(o.status)&&!o.invoice} onSave={v=>onMaterials(o.id,v)}/></section>
    <div id="order-doc" className="fek-order-section"><OrderDocumentation key={o.id} orderId={o.id} orderStatus={o.status}/></div>
    {canCloseOrder&&(knownDeleteBlock?<p className="text-sm text-steel">Auftrag enthält Material oder einen Beleg und kann nicht gelöscht werden.</p>:<button type="button" className="fek-action secondary fek-order-delete" disabled={busy} onClick={()=>onDelete(o.id)}><Trash2 size={16}/> Auftrag löschen</button>)}
   </div>;
