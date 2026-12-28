@@ -1,12 +1,8 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {Box,ExternalLink,Eye,EyeOff,RotateCcw,Upload} from "lucide-react";
+import {Box,Eye,EyeOff,RotateCcw,Upload} from "lucide-react";
 type Part={id:number;label:string};
 type Viewer={parts:Part[];select:(id:number)=>void;visibility:(ids:number[])=>void;reset:()=>void;dispose:()=>void};
-const sources=[
- {name:"MMC Generic Small SUV Car",author:"MMC Works",license:"CC BY",url:"https://sketchfab.com/3d-models/mmc-generic-small-suv-car-5db696c6ed5d4bdc87905c1040fa072a",note:"Generisches SUV-Referenzmodell mit grober Mechanik. Hierarchie und Vollständigkeit noch nicht verifiziert; keine OEM-Zuordnung."},
- {name:"TABBY EVO · Open EV Platform",author:"Open Motors",license:"CC BY-SA 4.0",url:"https://www.openmotors.co/download/",note:"Offene technische Elektrofahrzeug-Plattform (CAD/STEP). Originaldownload war nicht abrufbar; vor dem Import ist eine GLB-Konvertierung nötig."},
-];
 export function AssemblyExplorer(){
  const host=useRef<HTMLDivElement>(null),viewer=useRef<Viewer|null>(null),generation=useRef(0);
  const [parts,setParts]=useState<Part[]>([]),[selected,setSelected]=useState(-1),[visible,setVisible]=useState<number[]>([]),[query,setQuery]=useState(""),[filename,setFilename]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -28,7 +24,7 @@ export function AssemblyExplorer(){
  function pick(id:number){setSelected(id);viewer.current?.select(id);}
  const filtered=parts.filter(p=>p.label.toLowerCase().includes(query.toLowerCase()));
  return <section className="fek-stock-panel min-w-0 overflow-hidden">
-  <div className="flex items-start gap-3"><Box size={27} className="shrink-0 text-red-600"/><div><h3 className="text-xl font-black tracking-tight">3D-Baugruppen Explorer</h3><p className="mt-1 text-sm text-steel">Originalgeometrie · Bauteile auswählen · sichtbar machen oder ausblenden</p></div></div>
+  <div className="flex items-start gap-3"><Box size={27} className="shrink-0 text-red-600"/><div><h3 className="text-xl font-black tracking-tight">3D-Explorer</h3><p className="mt-1 text-sm text-steel">Originalgeometrie · Bauteile auswählen · sichtbar machen oder ausblenden</p></div></div>
   <div className="mt-4 rounded-xl border border-slate-200 p-3 dark:border-white/10">
    <label className="fek-form-label"><span className="flex items-center gap-2"><Upload size={18}/> Eigenes lizenziertes GLB laden</span><input type="file" accept=".glb,model/gltf-binary" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void load(f);e.target.value="";}} className="w-full min-w-0"/></label>
    <p className="mt-2 text-xs text-steel">Bis 60 MB, unkomprimiertes glTF 2.0 mit eingebetteten Daten. Nur auf diesem Gerät im Arbeitsspeicher, kein Upload, keine Speicherung.</p>
@@ -53,7 +49,6 @@ export function AssemblyExplorer(){
     <p className="text-xs text-steel">Die Teileliste stammt ausschließlich aus der tatsächlichen Modellgeometrie. Namen sind nicht automatisch OEM-Teilenummern.</p>
    </div>}
   </div>
-  <div className="mt-4"><h4 className="font-black">Modellquellen</h4><p className="mt-1 text-sm text-steel">Noch keine lizenzierte, vollständige fahrzeugspezifische Baugruppe im Katalog verfügbar. Diese offenen Referenzen können als Ausgangspunkt dienen.</p><div className="mt-2 grid gap-2">{sources.map(s=><a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 dark:border-white/10"><div className="min-w-0"><strong className="block text-sm">{s.name}</strong><span className="text-xs text-steel">{s.author} · {s.license}</span><p className="mt-1 text-xs text-steel">{s.note}</p></div><ExternalLink size={17} className="shrink-0"/></a>)}</div></div>
-  <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:bg-amber-950/60 dark:text-amber-100">Keine automatische Fahrzeug- oder FIN-Zuordnung. Nur ein nachweislich für Modell, Baujahr und Variante bestimmtes CAD-Modell darf als fahrzeugspezifisch bezeichnet werden. Keine Reparaturfreigabe.</p>
+  <p className="mt-3 text-xs text-steel">Nur lizenzierte Originalmodelle verwenden. Keine automatische Fahrzeug- oder FIN-Zuordnung und keine Reparaturfreigabe.</p>
  </section>;
 }
