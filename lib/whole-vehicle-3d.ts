@@ -497,8 +497,8 @@ export const wholeVehicleModels:WholeVehicle3D[]=[
   }
 ];
 function normalize(value:string){return value.toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();}
-export const wholeVehicleBrands=[...new Set(wholeVehicleModels.map(v=>v.brand))].sort((a,b)=>a.localeCompare(b,"de"));
-export function wholeVehicleFamilies(brand:string){return [...new Set(wholeVehicleModels.filter(v=>v.brand===brand).map(v=>v.model))].sort((a,b)=>a.localeCompare(b,"de"));}
+export const wholeVehicleBrands=Array.from(new Set(wholeVehicleModels.map(v=>v.brand))).sort((a,b)=>a.localeCompare(b,"de"));
+export function wholeVehicleFamilies(brand:string){return Array.from(new Set(wholeVehicleModels.filter(v=>v.brand===brand).map(v=>v.model))).sort((a,b)=>a.localeCompare(b,"de"));}
 export function normalizeWholeBrand(value:string){
  const key=normalize(value);
  if(key==="vw"||key==="volkswagen ag")return "Volkswagen";
