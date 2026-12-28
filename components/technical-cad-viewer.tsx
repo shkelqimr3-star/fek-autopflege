@@ -1,0 +1,25 @@
+"use client";
+import {useState} from "react";
+import {Box,ExternalLink,Image,ShieldCheck,X} from "lucide-react";
+import {cadModelsFor,cadEmbedUrl,photoReferencesFor} from "@/lib/technical-cad-models";
+
+export function TechnicalCadViewer({systemId}:{systemId:string}){
+ const models=cadModelsFor(systemId),photos=photoReferencesFor(systemId);
+ const [selectedId,setSelectedId]=useState(models[0]?.id??"");
+ const [approvedId,setApprovedId]=useState<string|null>(null);
+ const model=models.find(m=>m.id===selectedId);
+ const embed=model?cadEmbedUrl(model.id,approvedId):null;
+ return <section className="fek-stock-panel min-w-0 overflow-hidden">
+  <div className="flex items-start gap-3"><Box size={25} className="mt-1 shrink-0 text-red-600"/><div className="min-w-0"><h3 className="text-xl font-black tracking-tight">3D-Modellbibliothek</h3><p className="mt-1 text-sm text-steel">CAD, digitale Scans und Originalreferenzen externer Urheber. Keine KI-generierten Modelle.</p></div></div>
+  {systemId==="belt"&&<p className="mt-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-white/10">Für den kompletten Zahnriementrieb steht hier noch kein verifiziertes frei lizenziertes 3D-Modell bereit. Nutze das Nockenwellenmodell und die Originalfotos unten.</p>}
+  {models.length>0&&<div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2" role="group" aria-label="3D-Modell auswählen">{models.map(m=><button type="button" key={m.id} aria-pressed={m.id===selectedId} className={"min-w-0 rounded-xl border p-3 text-left transition "+(m.id===selectedId?"border-red-500 bg-red-50 dark:bg-red-950/50":"border-slate-200 dark:border-white/10 hover:border-slate-400")} onClick={()=>{setSelectedId(m.id);setApprovedId(null);}}><span className="text-xs font-bold text-steel">{m.kind} · {m.license}</span><strong className="mt-1 block break-words text-sm">{m.name}</strong><span className="block break-words text-xs text-steel">{m.author}</span></button>)}</div>}
+  {model&&<div className="mt-4 overflow-hidden rounded-xl border border-slate-200 dark:border-white/10">
+   <div className="p-3"><h4 className="font-black text-lg break-words">{model.name}</h4><p className="mt-1 text-sm text-steel">{model.description}</p></div>
+   {embed?<div className="min-w-0 bg-slate-900"><iframe key={embed} src={embed} title={model.name+" – interaktives 3D-Modell"} className="block h-[360px] w-full border-0 sm:h-[480px]" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allow="fullscreen" allowFullScreen/><div className="bg-white p-2 dark:bg-slate-900"><button type="button" className="fek-action secondary w-full" onClick={()=>setApprovedId(null)}><X size={17}/> 3D-Ansicht schließen</button><p className="mt-2 text-xs text-steel">Falls der Viewer nicht lädt: Originalmodell über den Link unten öffnen.</p></div></div>:
+   <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 bg-slate-50 p-5 text-center dark:bg-white/5"><Box size={42} className="text-steel"/><p className="text-sm font-bold">Interaktive 3D-Ansicht</p><p className="max-w-md text-xs text-steel">Erst nach deinem Klick wird der externe Sketchfab-Viewer geladen. Dabei wird eine Verbindung zum Anbieter aufgebaut. Keine FIN, Kunden- oder Fahrzeugdaten werden von F.E.K übertragen.</p><button type="button" className="fek-action primary w-full sm:w-auto" onClick={()=>setApprovedId(model.id)}>3D-Modell laden</button><a href="https://sketchfab.com/privacy" target="_blank" rel="noopener noreferrer" className="text-xs underline text-steel">Datenschutz des Anbieters</a></div>}
+   <div className="grid gap-2 p-3"><p className="text-xs text-steel break-words">Urheber: <strong>{model.author}</strong> · Quelle: Sketchfab · Lizenz: {model.license} (unverändert)</p><a href={model.sourceUrl} target="_blank" rel="noopener noreferrer" className="fek-action secondary w-full"><ExternalLink size={16}/> Originalmodell &amp; Lizenz</a></div>
+  </div>}
+  {photos.length>0&&<div className="mt-4"><h4 className="flex items-center gap-2 font-black"><Image size={18}/> Originalfotos</h4><div className="mt-2 grid gap-2">{photos.map(p=><a key={p.sourceUrl} href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-white/10"><div className="min-w-0"><strong className="block break-words text-sm">{p.name}</strong><span className="text-xs text-steel break-words">{p.author} · Wikimedia Commons · {p.license}</span></div><ExternalLink size={18} className="shrink-0"/></a>)}</div></div>}
+  <div className="mt-4 flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100"><ShieldCheck size={18} className="shrink-0"/><p>Allgemeine Anschauungsmodelle, nicht als fahrzeugspezifische Reparaturzeichnung, Maßangabe oder Teilefreigabe verwenden. Externe Inhalte können sich ändern; verbindliche Daten nur aus Originalunterlagen.</p></div>
+ </section>;
+}
