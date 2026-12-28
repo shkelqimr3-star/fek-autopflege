@@ -3,7 +3,7 @@ import {useMemo,useState} from "react";
 import {BookOpen,Car,Cog,Disc3,Droplets,ExternalLink,Gauge,Search,ShieldCheck,Thermometer,Zap,Download,ChevronRight,ClipboardCheck} from "lucide-react";
 import {TechnicalDiagram} from "./technical-diagram";
 import {TechnicalCadViewer} from "./technical-cad-viewer";
-import {cadModelsFor} from "@/lib/technical-cad-models";
+import {cadModelsFor,cadModels,cadCategories} from "@/lib/technical-cad-models";
 import {systems,sourcePortals,searchTechnicalVehicles,canExportTechnicalSheet,technicalSheet,type TechSystem,type TechnicalVehicle} from "@/lib/technical-library";
 import {displayPlate} from "@/lib/format";
 import type {Vehicle} from "@/lib/workshop-types";
@@ -45,7 +45,7 @@ export function TechnicalWorkspace({vehicles,initialVehicleId,onOpenVehicle}:{ve
  const current=system.components.find(c=>c.id===component)??system.components[0];
  return <div className="grid min-w-0 gap-4">
  <section className="fek-stock-panel min-w-0">
- <div className="flex items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-ink text-white"><BookOpen size={22}/></span><div className="min-w-0"><h2 className="text-xl font-black tracking-tight">Technische Bibliothek</h2><p className="text-sm text-steel">3D-Modelle, Funktionsschema &amp; technische Prüfblätter</p></div></div>
+ <div className="flex items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-ink text-white"><BookOpen size={22}/></span><div className="min-w-0"><h2 className="text-xl font-black tracking-tight">Technische Bibliothek</h2><p className="text-sm text-steel">{cadModels.length} 3D-Modelle · {cadCategories.length} Kategorien · technische Prüfblätter</p></div></div>
  <label className="mt-4 block fek-form-label"><span className="flex items-center gap-2"><Search size={16}/> Fahrzeug finden</span><input value={query} maxLength={80} onChange={e=>setQuery(e.target.value)} placeholder="FIN, Marke, Modell, Motorcode …" autoComplete="off" spellCheck={false}/></label>
  <label className="mt-2 block fek-form-label">Fahrzeugakte<select className="fek-edit-input" value={id} onChange={e=>setId(e.target.value)}><option value="">Allgemeine Ansicht (ohne Fahrzeug)</option>{selected&&!matches.some(v=>v.id===id)&&<option value={id}>{selected.brand} {selected.model} · {displayPlate(selected.licensePlate)}</option>}{matches.map(v=><option key={v.id} value={v.id}>{v.brand} {v.model} · {displayPlate(v.licensePlate)}</option>)}</select></label>
  <p className="mt-1 text-xs text-steel">{matches.length} Fahrzeug{matches.length===1?"":"e"} im internen Bestand. Keine externe FIN-Abfrage.</p>
