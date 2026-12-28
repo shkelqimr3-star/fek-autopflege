@@ -3,6 +3,7 @@ import {useMemo,useState} from "react";
 import {BookOpen,Car,Cog,Disc3,Droplets,ExternalLink,Gauge,Search,ShieldCheck,Thermometer,Zap,Download,ChevronRight,ClipboardCheck} from "lucide-react";
 import {TechnicalDiagram} from "./technical-diagram";
 import {TechnicalCadViewer} from "./technical-cad-viewer";
+import {WholeVehicleViewer} from "./whole-vehicle-viewer";
 import {cadModelsFor,cadModels,cadCategories} from "@/lib/technical-cad-models";
 import {systems,sourcePortals,searchTechnicalVehicles,canExportTechnicalSheet,technicalSheet,type TechSystem,type TechnicalVehicle} from "@/lib/technical-library";
 import {displayPlate} from "@/lib/format";
@@ -38,7 +39,7 @@ function Verification({vehicle,system}:{vehicle:TechnicalVehicle|undefined;syste
  </section></div>;
 }
 export function TechnicalWorkspace({vehicles,initialVehicleId,onOpenVehicle}:{vehicles:Vehicle[];initialVehicleId?:string|null;onOpenVehicle?:(id:string)=>void}){
- const [id,setId]=useState(initialVehicleId??""),[query,setQuery]=useState(""),[systemId,setSystemId]=useState(systems[0].id),[component,setComponent]=useState(systems[0].components[0].id),[tab,setTab]=useState<"cad"|"diagram"|"data">("cad");
+ const [id,setId]=useState(initialVehicleId??""),[query,setQuery]=useState(""),[systemId,setSystemId]=useState(systems[0].id),[component,setComponent]=useState(systems[0].components[0].id),[tab,setTab]=useState<"vehicle"|"cad"|"diagram"|"data">("vehicle");
  const selected=vehicles.find(v=>v.id===id);
  const matches=useMemo(()=>searchTechnicalVehicles(vehicles,query),[vehicles,query]);
  const system=systems.find(s=>s.id===systemId)??systems[0];
@@ -51,10 +52,12 @@ export function TechnicalWorkspace({vehicles,initialVehicleId,onOpenVehicle}:{ve
  <p className="mt-1 text-xs text-steel">{matches.length} Fahrzeug{matches.length===1?"":"e"} im internen Bestand. Keine externe FIN-Abfrage.</p>
  {selected&&<><VehicleFact v={selected}/>{onOpenVehicle&&<button type="button" className="fek-action secondary mt-2 w-full" onClick={()=>onOpenVehicle(selected.id)}>Fahrzeugakte öffnen <ChevronRight size={17}/></button>}</>}
  </section>
- <section className="fek-stock-panel min-w-0"><h3 className="font-black text-lg">Baugruppen</h3><div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+
+ <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 min-w-0" role="group" aria-label="Ansicht">{([["vehicle","Fahrzeug 3D"],["cad","Bauteile 3D"],["diagram","Prinzip"],["data","Daten"]] as const).map(([key,title])=><button key={key} type="button" className={"fek-action min-w-0 !px-1 text-xs sm:text-sm "+(tab===key?"primary":"secondary")} aria-pressed={tab===key} onClick={()=>setTab(key)}>{title}</button>)}</div>
+ {tab==="vehicle"?<WholeVehicleViewer key={id} vehicle={selected}/>:<> <section className="fek-stock-panel min-w-0"><h3 className="font-black text-lg">Baugruppen</h3><div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
  {systems.map((s,i)=>{const Icon=icons[i];return <button key={s.id} type="button" aria-pressed={s.id===system.id} className={"min-w-0 rounded-xl border p-3 text-left transition "+(s.id===system.id?"border-red-500 bg-red-50 text-red-900 dark:bg-red-950/60 dark:text-red-100":"border-slate-200 dark:border-white/10 hover:border-slate-400")} onClick={()=>{setSystemId(s.id);setComponent(s.components[0].id);setTab("cad");}}><Icon size={22} className="mb-2"/><strong className="block break-words text-sm">{s.title}</strong><span className="text-xs text-steel break-words">{s.subtitle} · {cadModelsFor(s.id).length} 3D</span></button>;})}
- </div></section>
- <div className="grid grid-cols-3 gap-1 min-w-0" role="group" aria-label="Ansicht">{([["cad","3D-Modelle"],["diagram","Prinzip"],["data","Daten"]] as const).map(([key,title])=><button key={key} type="button" className={"fek-action min-w-0 !px-1 text-xs sm:text-sm "+(tab===key?"primary":"secondary")} aria-pressed={tab===key} onClick={()=>setTab(key)}>{title}</button>)}</div>
+ </div></section></>}
+
  {tab==="cad"&&<TechnicalCadViewer key={system.id} systemId={system.id}/>}
 
  {tab==="diagram"?<section className="fek-stock-panel min-w-0"><div className="flex items-center justify-between flex-wrap gap-2"><h3 className="font-black text-xl">{system.title}</h3><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">Prinzipdarstellung</span></div><p className="mt-2 mb-4 text-sm text-steel">{system.description}</p>
