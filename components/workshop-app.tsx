@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEven
 import {
   ArrowRight,
   BadgeEuro,
+  BookOpen,
   Bell,
   CalendarDays,
   Car,
@@ -32,6 +33,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { BillingWorkspace, InvoiceDialog } from "@/components/billing-workspace";
+import { TechnicalWorkspace } from "@/components/technical-workspace";
 import { FinancialReports } from "@/components/financial-reports";
 import type {DocumentKind} from "@/lib/billing";
 import { CustomerFiles } from "@/components/customer-files";
@@ -69,6 +71,7 @@ const modules = [
   { id: "orders", label: "Aufträge", icon: ClipboardList },
   { id: "billing", label: "Angebote & Rechnungen", icon: FileText },
   { id: "inventory", label: "Lager", icon: Package },
+  { id: "technical", label: "Technische Bibliothek", icon: BookOpen },
   { id: "reminders", label: "Erinnerungen", icon: Bell },
   { id: "communication", label: "Kommunikation", icon: Phone },
   { id: "reports", label: "Reports", icon: BadgeEuro },
@@ -79,8 +82,8 @@ const modules = [
 ] as const;
 
 const roleModules: Record<UserRole, (typeof modules)[number]["id"][]> = {
-  Admin: ["dashboard", "checkin", "customers", "vehicles", "calendar", "orders", "billing", "inventory", "reminders", "communication", "reports", "inspection", "settings", "roles", "account"],
-  Mechanic: ["dashboard", "checkin", "orders", "vehicles", "inventory", "inspection", "reminders", "account"],
+  Admin: ["dashboard", "checkin", "customers", "vehicles", "calendar", "orders", "billing", "inventory", "technical", "reminders", "communication", "reports", "inspection", "settings", "roles", "account"],
+  Mechanic: ["dashboard", "checkin", "orders", "vehicles", "inventory", "technical", "inspection", "reminders", "account"],
   Reception: ["dashboard", "checkin", "customers", "vehicles", "calendar", "communication", "billing", "reminders", "account"]
 };
 
@@ -156,6 +159,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [authChecked, setAuthChecked] = useState(false);
   const [error, setError] = useState("");
   const [editor,setEditor]=useState<{kind:CreateKind;id:string;title:string;subtitle?:string;fields:EditorField[]}|null>(null);
+  const [technicalVehicleId,setTechnicalVehicleId]=useState<string|null>(null);
   const [vehicleFileId,setVehicleFileId]=useState<string|null>(null);
   const [customerFileId,setCustomerFileId]=useState<string|null>(null);
   const [partFileId,setPartFileId]=useState<string|null>(null);
@@ -173,7 +177,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const quickModules = ["dashboard", role === "Mechanic" ? "orders" : "calendar", "checkin", role === "Mechanic" || role === "Admin" ? "inventory" : "vehicles"].map(id => visibleModules.find(m => m.id === id)).filter((m): m is (typeof modules)[number] => !!m);
   const navigateTo = (module: (typeof modules)[number]["id"]) => {
     if (!visibleModules.some(m => m.id === module)) return;
-    setVehicleFileId(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setNavigationVersion(v=>v+1);setActive(module); setQuery(""); setMobileNavOpen(false);
+    setTechnicalVehicleId(null);setVehicleFileId(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setNavigationVersion(v=>v+1);setActive(module); setQuery(""); setMobileNavOpen(false);
     window.scrollTo({top: 0, behavior: "instant"});
   };
   const searchResults=useMemo(()=>role&&dataReady?quickSearch(appData,query,roleModules[role]):{hits:[],total:0},[appData,query,role,dataReady]);
@@ -202,7 +206,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
     await updateRecord("order",orderId,{status});
   };
 
-  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setQuery("");};
+  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setTechnicalVehicleId(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setQuery("");};
   const refreshData = async () => {
     const epoch=sessionEpoch.current;
     try{
@@ -545,10 +549,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
               />
             )}
             {active === "customers" && <CustomerFiles key={navigationVersion} initialCustomerId={customerFileId} customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
-            {active === "vehicles" && <VehicleFiles key={navigationVersion} initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)} onOpenOrder={role!=="Reception"?id=>{navigateTo("orders");setOrderFileId(id);}:undefined} onOpenPart={role!=="Reception"?id=>{navigateTo("inventory");setPartFileId(id);}:undefined} onRefresh={refreshData}/>}
+            {active === "vehicles" && <VehicleFiles key={navigationVersion} initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)} onOpenOrder={role!=="Reception"?id=>{navigateTo("orders");setOrderFileId(id);}:undefined} onOpenPart={role!=="Reception"?id=>{navigateTo("inventory");setPartFileId(id);}:undefined} onOpenTechnical={role!=="Reception"?id=>{navigateTo("technical");setTechnicalVehicleId(id);}:undefined} onRefresh={refreshData}/>}
             {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
-            {active === "orders" && <WorkshopOrders key={navigationVersion} initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} allOrders={appData.workOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
+            {active === "orders" && <WorkshopOrders key={navigationVersion} initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} allOrders={appData.workOrders} parts={appData.parts} onOpenTechnical={id=>{navigateTo("technical");setTechnicalVehicleId(id);}} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
             {active === "billing" && <BillingWorkspace invoicingEnabled={appData.invoicingEnabled} invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
+            {active === "technical" && role!=="Reception" && <TechnicalWorkspace key={navigationVersion} vehicles={appData.vehicles} initialVehicleId={technicalVehicleId} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/>}
             {active === "inventory" && <Inventory key={navigationVersion} initialPartId={partFileId} parts={appData.parts} orders={appData.workOrders} vehicles={appData.vehicles} onCreate={sku => openCreate("part",{sku})} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} onRefresh={refreshData} />}
             {active === "reminders" && <><MaintenanceOverview plans={appData.maintenancePlans??[]} vehicles={appData.vehicles} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/><Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} /></>}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}

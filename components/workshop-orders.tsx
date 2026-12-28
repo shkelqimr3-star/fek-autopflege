@@ -1,6 +1,6 @@
 "use client";
 import {useRef,useState} from "react";
-import {ArrowLeft,ArrowRight,Camera,CheckCircle2,ClipboardList,Package,Plus,Search,Pencil,LayoutGrid,List,Clock3,X,ChevronDown,Trash2} from "lucide-react";
+import {ArrowLeft,ArrowRight,Camera,CheckCircle2,ClipboardList,Package,Plus,Search,Pencil,LayoutGrid,List,Clock3,X,ChevronDown,Trash2,BookOpen} from "lucide-react";
 import {OrderDocumentation} from "@/components/order-documentation";
 import {displayPlate} from "@/lib/format";
 import type {WorkOrder} from "@/lib/workshop-types";
@@ -8,7 +8,7 @@ import type {Part} from "@/components/inventory";
 import {OrderMaterials} from "@/components/record-editor";
 import {closedOrder,nextOrderStatus,orderMatches,workflowLabels,groupWorkshopOrders,orderInFilter,orderStatusOptions,sortWorkshopOrders,type BoardLaneId,type OrderFilter,type OrderSort} from "@/lib/workshop-workflow";
 
-type Props={initialOrderId?:string|null;orders:WorkOrder[];allOrders?:WorkOrder[];parts:Part[];onEdit:(o:WorkOrder)=>void;onMaterials:(id:string,v:Record<string,string>)=>Promise<void>;onStatusChange:(id:string,status:string)=>Promise<void>;onCreate:()=>void;onDelete:(id:string)=>void;canCloseOrder:boolean};
+type Props={initialOrderId?:string|null;orders:WorkOrder[];allOrders?:WorkOrder[];parts:Part[];onOpenTechnical?:(id:string)=>void;onEdit:(o:WorkOrder)=>void;onMaterials:(id:string,v:Record<string,string>)=>Promise<void>;onStatusChange:(id:string,status:string)=>Promise<void>;onCreate:()=>void;onDelete:(id:string)=>void;canCloseOrder:boolean};
 const filters: {id:OrderFilter;label:string}[]=[
  {id:"all",label:"Alle"},{id:"active",label:"Offen"},{id:"waiting",label:"Wartet auf Teile"},{id:"ready",label:"Abholbereit"},{id:"collected",label:"Abgeholt"}
 ];
@@ -19,7 +19,7 @@ function OrderStatus({status}:{status:string}) {
 const moveTo=(id:string)=>document.getElementById(id)?.scrollIntoView({block:"start",behavior:"instant"});
 const formatHours=(hours:number)=>new Intl.NumberFormat("de-DE",{maximumFractionDigits:2}).format(hours)+" h";
 
-export function WorkshopOrders({initialOrderId,orders,allOrders=orders,parts,onEdit,onMaterials,onStatusChange,onCreate,onDelete,canCloseOrder}:Props){
+export function WorkshopOrders({initialOrderId,orders,allOrders=orders,parts,onOpenTechnical,onEdit,onMaterials,onStatusChange,onCreate,onDelete,canCloseOrder}:Props){
  const [query,setQuery]=useState(""),[filter,setFilter]=useState<OrderFilter>("all"),[id,setId]=useState<string|null>(initialOrderId??null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[view,setView]=useState<"board"|"list">("board");
  const [sort,setSort]=useState<OrderSort>("newest"),[draft,setDraft]=useState<{id:string;base:string;target:string}|null>(null);
  const inFlight=useRef(false),returnScroll=useRef<number|null>(null);
@@ -68,6 +68,7 @@ export function WorkshopOrders({initialOrderId,orders,allOrders=orders,parts,onE
    </section>
    <nav className="fek-order-jumps" aria-label="Auftragsbereiche">
     <button className="fek-action secondary" type="button" onClick={()=>moveTo("order-work")}><ClipboardList size={17}/> Arbeiten</button>
+    {onOpenTechnical&&<button type="button" className="fek-action secondary" onClick={()=>onOpenTechnical(o.vehicle.id)}><BookOpen size={17}/> Technische Daten</button>}
     <button className="fek-action secondary" type="button" onClick={()=>moveTo("order-material")}><Package size={17}/> Material</button>
     <button className="fek-action secondary" type="button" onClick={()=>moveTo("order-doc")}><Camera size={17}/> Doku</button>
    </nav>

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Car, CalendarDays, ClipboardCheck, ClipboardList, FileText, Gauge, Wrench, Bell, Pencil, Plus, Search, Download, Package, History } from "lucide-react";
+import { ArrowLeft, ArrowRight, Car, CalendarDays, ClipboardCheck, ClipboardList, FileText, Gauge, Wrench, Bell, Pencil, Plus, Search, Download, Package, History, BookOpen } from "lucide-react";
 import type { AppData, UserRole, Vehicle } from "@/lib/workshop-types";
 import { formatDate, number, displayPlate } from "@/lib/format";
 import { daysUntil, vehicleActivity, filterVehicleActivity, type Activity } from "@/lib/workshop-insights";
@@ -35,8 +35,8 @@ function Due({label,date}:{label:string;date?:string|null}) {
 }
 function Fact({label,value}:{label:string;value:string}) {return <div className="min-w-0"><dt className="text-xs font-semibold text-steel">{label}</dt><dd className="mt-1 break-words font-bold">{value||"–"}</dd></div>;}
 
-export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreate,onDelete,onOpenOrder,onOpenPart,onRefresh}:{
-  initialVehicleId?:string|null;vehicles:Vehicle[];data:AppData;role:UserRole;onEdit:(v:Vehicle)=>void;onCreate:()=>void;onDelete:(id:string)=>void;onOpenOrder?:(id:string)=>void;onOpenPart?:(id:string)=>void;onRefresh:()=>Promise<void>
+export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreate,onDelete,onOpenOrder,onOpenPart,onOpenTechnical,onRefresh}:{
+  initialVehicleId?:string|null;vehicles:Vehicle[];data:AppData;role:UserRole;onEdit:(v:Vehicle)=>void;onCreate:()=>void;onDelete:(id:string)=>void;onOpenOrder?:(id:string)=>void;onOpenPart?:(id:string)=>void;onOpenTechnical?:(id:string)=>void;onRefresh:()=>Promise<void>
 }) {
   const [selectedId,setSelectedId]=useState<string|null>(initialVehicleId??null);
   const [filter,setFilter]=useState<Filter>("all");
@@ -77,6 +77,7 @@ export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreat
       {selected.notes&&<div className="mt-4 rounded-lg bg-slate-100 p-3 text-sm dark:bg-white/5"><strong>Fahrzeugnotizen</strong><p className="mt-1 whitespace-pre-wrap break-words">{selected.notes}</p></div>}
     </section>
     <div className="grid gap-3 sm:grid-cols-2"><Due label="TÜV / HU" date={selected.tuvDate}/><Due label="Nächster Ölservice" date={selected.nextOilService}/></div>
+    {role!=="Reception"&&onOpenTechnical&&<button type="button" className="fek-action secondary w-full" onClick={()=>onOpenTechnical(selected.id)}><BookOpen size={18}/> Technische Bibliothek öffnen</button>}
     {role!=="Reception"&&<PartFitmentLookup key={selected.id} vehicle={selected} parts={data.parts} orders={data.workOrders} onSelectPart={onOpenPart} selectLabel="Artikelakte öffnen" onOpenOrder={onOpenOrder}/>}
     <MaintenanceWorkspace key={selected.id} vehicle={selected} plans={(data.maintenancePlans??[]).filter(p=>p.vehicleId===selected.id)} canEdit={role!=="Reception"} onChanged={async()=>{await onRefresh();setReload(r=>r+1);}}/>
     <section className="fek-stock-panel">
