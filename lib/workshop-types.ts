@@ -1,3 +1,4 @@
+import type { MaintenancePlan } from "./maintenance-plan";
 import type { Part } from "@/components/inventory";
 
 export type Customer = {
@@ -20,6 +21,12 @@ export type Vehicle = {
   model: string;
   licensePlate: string;
   vin?: string | null;
+  hsn?: string | null;
+  tsn?: string | null;
+  typeVariant?: string | null;
+  firstRegistration?: string | null;
+  powerKw?: number | null;
+  displacementCc?: number | null;
   mileage: number;
   engine?: string | null;
   year: number;
@@ -160,6 +167,7 @@ export type AppData = {
   invoices: Invoice[];
   parts: Part[];
   reminders: Reminder[];
+  maintenancePlans?: MaintenancePlan[];
   inspections: Inspection[];
   packages: InspectionPackage[];
   bookingRequests: BookingRequest[];

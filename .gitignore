@@ -10,3 +10,5 @@ prisma/dev.db-journal
 .next-dev.log
 .next-dev.err.log
 tsconfig.tsbuildinfo
+
+/public/ocr/

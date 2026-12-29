@@ -1,4 +1,6 @@
 import { appointmentInputDate } from "@/lib/booking-time";
+import { normalizePartCatalogue } from "@/lib/part-catalogue";
+import { registrationDbFields } from "@/lib/vehicle-registration";
 import { allocateOrderNumber } from "@/lib/order-number";
 import { invoicingEnabled, invoicingDisabledMessage } from "@/lib/invoicing-availability";
 import { BillingError, calculateDocument, parseDocumentDate } from "@/lib/billing";
@@ -65,8 +67,10 @@ async function selectedVehicle(db:any,values:Record<string,string>,customerId?:s
   if(!vehicle||(customerId&&vehicle.customerId!==customerId))invalid("Fahrzeug passt nicht zum Kunden.");
   return vehicle;
 }
+function registrationFields(values:Record<string,string>){try{return registrationDbFields(values);}catch(e){invalid(e instanceof Error?e.message:"Fahrzeugdaten ungültig.");}}
 function partFields(values:Record<string,string>,creating:boolean){
- const data:Record<string,string|number>={};
+ const data:Record<string,string|number|null>={};
+ try{Object.assign(data,normalizePartCatalogue(values));}catch(e){invalid(e instanceof Error?e.message:"Katalogdaten ungültig.");}
  for(const [key,label] of [["name","Artikelname"],["sku","Artikelnummer"]]) if(creating||values[key]!==undefined)data[key]=textValue(values[key],label);
  for(const [key,label] of [["purchasePrice","Einkaufspreis"],["sellingPrice","Verkaufspreis"],["lowStockAt","Mindestbestand"]]) if(creating||values[key]!==undefined)data[key]=numeric(values[key]??(key==="lowStockAt"?3:0),label,key==="lowStockAt");
  if(creating)data.quantity=numeric(values.quantity??0,"Bestand",true);
@@ -106,6 +110,7 @@ export async function POST(request: Request) {
           model: values.model || "",
           licensePlate: values.licensePlate || `NEU-${Date.now()}`,
           vin: values.vin || "",
+          ...registrationFields(values),
           mileage: Number(values.mileage || 0),
           engine: values.engine || "",
           year: Number(values.year || new Date().getFullYear()),
@@ -278,7 +283,7 @@ export async function PUT(request: Request) {
       await db.customer.update({where:{id},data});
     }
     if (kind === "vehicle") {
-      const data:Record<string,unknown>={};
+      const data:Record<string,unknown>={...registrationFields(values)};
       for(const field of ["brand","model","licensePlate","vin","engine","fuelType","notes"])if(values[field]!==undefined)data[field]=["brand","model","licensePlate"].includes(field)?textValue(values[field],field):String(values[field]).trim();
       for(const field of ["mileage","year"])if(values[field]!==undefined)data[field]=numeric(values[field],field,true);
       if(typeof data.year==="number"&&(data.year<1886||data.year>new Date().getFullYear()+1))invalid("Baujahr ist ungültig.");
@@ -330,7 +335,10 @@ export async function PUT(request: Request) {
           data.status=status;data.completedAt=["FERTIG","BEZAHLT","ABGEHOLT"].includes(status)?(await db.workOrder.findUnique({where:{id},select:{completedAt:true}}))?.completedAt||new Date():null;
         }
         if(!Object.keys(data).length)invalid("Keine Änderungen.");
-        await db.workOrder.update({where:{id},data});
+        if(permission.user?.role==="MECHANIC"&&values.status!==undefined){
+          const updated=await db.workOrder.updateMany({where:{id,status:{notIn:["BEZAHLT","ABGEHOLT"]}},data});
+          if(updated.count!==1)return NextResponse.json({error:"Auftrag nicht gefunden oder Zahlung/Abholung bereits abgeschlossen."},{status:409});
+        }else await db.workOrder.update({where:{id},data});
       }
     }
     if (kind === "appointment") {
@@ -380,19 +388,26 @@ export async function DELETE(request: Request) {
   try {
     if (kind === "customer") {
       await db.$transaction(async(tx:any)=>{
+        if(await tx.maintenancePlan.count({where:{vehicle:{customerId:id}}}))invalid("Kunde besitzt Wartungspläne und kann nicht gelöscht werden.");
+        if(await tx.vehicleServiceEntry.count({where:{vehicle:{customerId:id}}}))invalid("Kunde besitzt eine Servicehistorie und kann nicht gelöscht werden.");
         if(await tx.workOrder.count({where:{customerId:id}})||await tx.invoice.count({where:{customerId:id}}))invalid("Kunde besitzt Aufträge oder Belege und kann nicht gelöscht werden.");
         await tx.customer.delete({where:{id}});
       },{isolationLevel:"Serializable"});
     }
     if (kind === "vehicle") {
+      if(await db.maintenancePlan.count({where:{vehicleId:id}}))invalid("Fahrzeug besitzt Wartungspläne und kann nicht gelöscht werden.");
+      if(await db.vehicleServiceEntry.count({where:{vehicleId:id}}))invalid("Fahrzeug besitzt eine Servicehistorie und kann nicht gelöscht werden.");
       if(await db.workOrder.count({where:{vehicleId:id}}))invalid("Fahrzeug besitzt Aufträge und kann nicht gelöscht werden.");
       await db.vehicle.delete({where:{id}});
     }
     if (kind === "appointment") await db.appointment.delete({ where: { id } });
     if (kind === "order") {
-      if(await db.workOrderAcceptance.count({where:{workOrderId:id}})||await db.workOrderPhoto.count({where:{workOrderId:id}}))invalid("Auftrag enthält Fahrzeugdokumentation und kann nicht gelöscht werden.");
-      if(await db.workOrderPart.count({where:{workOrderId:id}})||await db.invoice.count({where:{workOrderId:id}}))invalid("Auftrag enthält Materialbuchungen oder Belege und kann nicht gelöscht werden.");
-      await db.workOrder.delete({where:{id}});
+      if(permission.user?.role!=="ADMIN")return NextResponse.json({error:"Nur Admins dürfen Aufträge löschen."},{status:403});
+      await db.$transaction(async(tx:any)=>{
+        if(await tx.workOrderAcceptance.count({where:{workOrderId:id}})||await tx.workOrderPhoto.count({where:{workOrderId:id}}))invalid("Auftrag enthält Fahrzeugdokumentation und kann nicht gelöscht werden.");
+        if(await tx.workOrderPart.count({where:{workOrderId:id}})||await tx.invoice.count({where:{workOrderId:id}}))invalid("Auftrag enthält Materialbuchungen oder Belege und kann nicht gelöscht werden.");
+        await tx.workOrder.delete({where:{id}});
+      },{isolationLevel:"Serializable"});
     }
     if (kind === "invoice") return NextResponse.json({error:"Belege dürfen nicht gelöscht werden. Bitte eine Korrektur mit der Buchhaltung abstimmen."},{status:403});
     if (kind === "part") {

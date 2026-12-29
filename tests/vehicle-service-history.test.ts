@@ -1,0 +1,15 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {normalizeServiceEntry,berlinToday,sameServiceEntry} from "../lib/vehicle-service-history";
+import {vehicleActivity,filterVehicleActivity} from "../lib/workshop-insights";
+import type {AppData,Vehicle} from "../lib/workshop-types";
+const draft={id:"f9fc7542-1caa-42cc-ae8c-87867383d944",vehicleId:"vehicle1",serviceDate:"2026-03-01",category:"Bremsen",description:"Scheiben gewechselt",mileage:"120000",workshop:"Test Werkstatt"};
+test("valid dated manual service and exact retry",()=>{const normalized=normalizeServiceEntry(draft,"2026-12-26");assert.equal(normalized.mileage,120000);assert.equal(normalized.description,draft.description);assert.equal(sameServiceEntry({...normalized,createdAt:"now"},normalized),true);assert.equal(sameServiceEntry({...normalized,mileage:1},normalized),false);});
+test("reject invalid date, future, vehicle/category/mileage, blank description",()=>{for(const bad of [{serviceDate:"2026-02-29"},{serviceDate:"2027-01-01"},{vehicleId:""},{category:"Fake"},{mileage:"1e5"},{mileage:-1},{description:" "}])assert.throws(()=>normalizeServiceEntry({...draft,...bad},"2026-12-26"));});
+test("Berlin calendar date around midnight",()=>{assert.equal(berlinToday(new Date("2026-12-25T23:30:00Z")),"2026-12-26");});
+const vehicle={id:"vehicle1"} as Vehicle;
+const service={...normalizeServiceEntry(draft,"2026-12-26"),createdAt:"2026-12-26"};
+const order={id:"o1",vehicle,number:"KA-1",status:"FERTIG",createdAt:"2026-03-02",customerComplaint:"Bremsen",diagnosis:"Beläge",workPerformed:"Ersetzt",parts:[{name:"Bremsscheibe",quantity:2,partId:"p1"}]};
+const data={appointments:[],workOrders:[order,{...order,id:"other",vehicle:{id:"vehicle2"}}],inspections:[],invoices:[{id:"invoice",workOrder:{vehicleId:"vehicle1"},number:"RE-1",issuedAt:"2026-03-03"}],parts:[{id:"p1",sku:"OE-123"}]} as unknown as AppData;
+test("timeline isolates vehicle and respects role, includes parts",()=>{const services=[service,{...service,id:"other",vehicleId:"vehicle2"}];const admin=vehicleActivity(data,vehicle,"Admin",services);assert.deepEqual(admin.map(a=>a.type),["invoice","order","service"]);assert.deepEqual(admin[1].materials,[{name:"Bremsscheibe",quantity:2,sku:"OE-123"}]);assert.deepEqual(vehicleActivity(data,vehicle,"Reception",services).map(a=>a.type),["invoice"]);assert.deepEqual(vehicleActivity(data,vehicle,"Mechanic",services).map(a=>a.type),["order","service"]);});
+test("search vehicle history by SKU and service description",()=>{const items=vehicleActivity(data,vehicle,"Admin",[service]);assert.equal(filterVehicleActivity(items,"all","OE-123")[0].id,"o1");assert.equal(filterVehicleActivity(items,"service","scheiben gewechselt")[0].id,service.id);assert.equal(filterVehicleActivity(items,"order","Test Werkstatt").length,0);});

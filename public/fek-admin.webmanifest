@@ -1,0 +1,32 @@
+{
+  "id": "/admin",
+  "name": "F.E.K Autopflege – Werkstatt",
+  "short_name": "F.E.K Werkstatt",
+  "description": "Interne Werkstattverwaltung für F.E.K Autopflege",
+  "lang": "de",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "background_color": "#101820",
+  "theme_color": "#101820",
+  "icons": [
+    {
+      "src": "/pwa/fek-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa/fek-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa/fek-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

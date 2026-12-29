@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEven
 import {
   ArrowRight,
   BadgeEuro,
+  Box,
   Bell,
   CalendarDays,
   Car,
@@ -32,6 +33,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { BillingWorkspace, InvoiceDialog } from "@/components/billing-workspace";
+import { TechnicalWorkspace } from "@/components/technical-workspace";
 import { FinancialReports } from "@/components/financial-reports";
 import type {DocumentKind} from "@/lib/billing";
 import { CustomerFiles } from "@/components/customer-files";
@@ -41,13 +43,21 @@ import { WorkshopCalendar } from "@/components/workshop-calendar";
 import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED, isQuoteStatus, type OnlineRequestAction } from "@/lib/online-request";
 import { BookingPhotoArchive } from "@/components/booking-photo-archive";
 import { CheckIn } from "@/components/check-in";
+import { PwaInstallPanel } from "@/components/pwa-install";
 import { PasswordChange } from "@/components/password-change";
 import { WorkshopOrders } from "@/components/workshop-orders";
 import { localDateTime } from "@/lib/workshop-workflow";
+import { summarizeOrders, summarizeAppointments } from "@/lib/dashboard-metrics";
+import { VehicleVinLookup } from "@/components/vehicle-vin-lookup";
+import { VehicleRegistrationScan } from "@/components/vehicle-registration-scan";
+import { applyRegistrationToForm } from "@/lib/vehicle-registration";
 import { RecordEditor, type EditorField } from "@/components/record-editor";
+import { validGtin } from "@/lib/part-catalogue";
 import { Inventory, type Part } from "@/components/inventory";
+import { MaintenanceOverview } from "@/components/maintenance-workspace";
 import { VehicleFiles } from "@/components/vehicle-files";
 import { currency, formatDate, formatTime, number, whatsappLink, displayPlate } from "@/lib/format";
+import { quickSearch, type SearchHit } from "@/lib/quick-search";
 
 import type { Customer, Vehicle, Appointment, WorkOrder, Invoice, Reminder, Inspection, InspectionPackage, StaffUser, BookingRequest, CompanySettings, UserRole, CreateKind, AppData } from "@/lib/workshop-types";
 export type { AppData } from "@/lib/workshop-types";
@@ -61,6 +71,7 @@ const modules = [
   { id: "orders", label: "Aufträge", icon: ClipboardList },
   { id: "billing", label: "Angebote & Rechnungen", icon: FileText },
   { id: "inventory", label: "Lager", icon: Package },
+  { id: "technical", label: "3D-Explorer", icon: Box },
   { id: "reminders", label: "Erinnerungen", icon: Bell },
   { id: "communication", label: "Kommunikation", icon: Phone },
   { id: "reports", label: "Reports", icon: BadgeEuro },
@@ -71,8 +82,8 @@ const modules = [
 ] as const;
 
 const roleModules: Record<UserRole, (typeof modules)[number]["id"][]> = {
-  Admin: ["dashboard", "checkin", "customers", "vehicles", "calendar", "orders", "billing", "inventory", "reminders", "communication", "reports", "inspection", "settings", "roles", "account"],
-  Mechanic: ["dashboard", "checkin", "orders", "vehicles", "inventory", "inspection", "reminders", "account"],
+  Admin: ["dashboard", "checkin", "customers", "vehicles", "calendar", "orders", "billing", "inventory", "technical", "reminders", "communication", "reports", "inspection", "settings", "roles", "account"],
+  Mechanic: ["dashboard", "checkin", "orders", "vehicles", "inventory", "technical", "inspection", "reminders", "account"],
   Reception: ["dashboard", "checkin", "customers", "vehicles", "calendar", "communication", "billing", "reminders", "account"]
 };
 
@@ -148,7 +159,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [authChecked, setAuthChecked] = useState(false);
   const [error, setError] = useState("");
   const [editor,setEditor]=useState<{kind:CreateKind;id:string;title:string;subtitle?:string;fields:EditorField[]}|null>(null);
+  const [technicalVehicleId,setTechnicalVehicleId]=useState<string|null>(null);
   const [vehicleFileId,setVehicleFileId]=useState<string|null>(null);
+  const [customerFileId,setCustomerFileId]=useState<string|null>(null);
+  const [partFileId,setPartFileId]=useState<string|null>(null);
+  const [navigationVersion,setNavigationVersion]=useState(0);
   const [createDefaults,setCreateDefaults]=useState<CreateContext>({});
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
   const openCreate=(kind:CreateKind,defaults:CreateContext={})=>{setCreateDefaults(defaults);setCreateKind(kind);};
@@ -162,8 +177,21 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const quickModules = ["dashboard", role === "Mechanic" ? "orders" : "calendar", "checkin", role === "Mechanic" || role === "Admin" ? "inventory" : "vehicles"].map(id => visibleModules.find(m => m.id === id)).filter((m): m is (typeof modules)[number] => !!m);
   const navigateTo = (module: (typeof modules)[number]["id"]) => {
     if (!visibleModules.some(m => m.id === module)) return;
-    setVehicleFileId(null);setOrderFileId(null);setActive(module); setQuery(""); setMobileNavOpen(false);
+    setTechnicalVehicleId(null);setVehicleFileId(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setNavigationVersion(v=>v+1);setActive(module); setQuery(""); setMobileNavOpen(false);
     window.scrollTo({top: 0, behavior: "instant"});
+  };
+  const searchResults=useMemo(()=>role&&dataReady?quickSearch(appData,query,roleModules[role]):{hits:[],total:0},[appData,query,role,dataReady]);
+  const openSearchHit=(hit:SearchHit)=>{
+    if(!role||!roleModules[role].includes(hit.kind))return;
+    navigateTo(hit.kind);
+    if(hit.kind==="customers")setCustomerFileId(hit.id);
+    if(hit.kind==="vehicles")setVehicleFileId(hit.id);
+    if(hit.kind==="orders")setOrderFileId(hit.id);
+    if(hit.kind==="inventory")setPartFileId(hit.id);
+  };
+  const searchKeys=(e:React.KeyboardEvent<HTMLInputElement>)=>{
+    if(e.key==="Escape"){e.preventDefault();setQuery("");}
+    if(e.key==="Enter"&&searchResults.total===1){e.preventDefault();openSearchHit(searchResults.hits[0]);}
   };
   useEffect(() => {
     if (!mobileNavOpen && !createKind) return;
@@ -174,18 +202,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
     return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", escape); };
   }, [mobileNavOpen, createKind]);
   const currentModule = visibleModules.find((module) => module.id === active) ?? visibleModules[0] ?? modules[0];
-  const updateOrderStatus = (orderId: string, status: string) => {
-    setOrderStatuses((current) => ({ ...current, [orderId]: status }));
-    fetch("/api/records", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "order", id: orderId, values: { status } })
-    })
-      .then(async response => {if(!response.ok)throw new Error();await refreshData();})
-      .catch(() => {setOrderStatuses(Object.fromEntries(appData.workOrders.map(o=>[o.id,o.status])));setError("Status konnte nicht gespeichert werden.");});
+  const updateOrderStatus = async (orderId:string,status:string) => {
+    await updateRecord("order",orderId,{status});
   };
 
-  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setOrderFileId(null);};
+  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setTechnicalVehicleId(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setQuery("");};
   const refreshData = async () => {
     const epoch=sessionEpoch.current;
     try{
@@ -236,7 +257,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   };
   const openAppointment=(a:Appointment)=>setEditor({kind:"appointment",id:a.id,title:"Termin bearbeiten",subtitle:a.customer.name,fields:[{name:"title",label:"Terminart",value:a.title,required:true},{name:"startsAt",label:"Beginn",type:"datetime-local",value:localDateTime(a.startsAt),required:true},{name:"endsAt",label:"Ende",type:"datetime-local",value:localDateTime(a.endsAt),required:true},{name:"notes",label:"Notizen",type:"textarea",value:a.notes}]});
   const openCustomer = (c: Customer) => setEditor({kind:"customer",id:c.id,title:"Kunde bearbeiten",subtitle:c.name,fields:[{name:"name",label:"Name",value:c.name,required:true},{name:"phone",label:"Telefon",value:c.phone,type:"tel"},{name:"whatsapp",label:"WhatsApp",value:c.whatsapp,type:"tel"},{name:"email",label:"E-Mail",value:c.email,type:"email"},{name:"address",label:"Adresse",value:c.address},{name:"notes",label:"Notizen",value:c.notes,type:"textarea"},{name:"gdprConsent",label:"DSGVO-Einwilligung wurde erteilt",value:c.gdprConsent,type:"checkbox"}]});
-  const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:displayPlate(v.licensePlate),fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate.startsWith("ANFRAGE-")?"":v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
+  const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:displayPlate(v.licensePlate),fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate.startsWith("ANFRAGE-")?"":v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"hsn",label:"HSN (2.1)",value:v.hsn},{name:"tsn",label:"TSN / Code (2.2)",value:v.tsn},{name:"typeVariant",label:"Typ / Variante (D.2)",value:v.typeVariant},{name:"firstRegistration",label:"Erstzulassung (B)",value:v.firstRegistration,type:"date"},{name:"powerKw",label:"Leistung (kW)",value:v.powerKw,type:"number"},{name:"displacementCc",label:"Hubraum (cm³)",value:v.displacementCc,type:"number"},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
   const openOrder = (o:WorkOrder) => setEditor({kind:"order",id:o.id,title:"Auftrag bearbeiten",subtitle:o.number+" · "+displayPlate(o.vehicle.licensePlate),fields:[{name:"customerComplaint",label:"Kundenwunsch / Auftrag",value:o.customerComplaint,type:"textarea",required:true},{name:"diagnosis",label:"Diagnose",value:o.diagnosis,type:"textarea"},{name:"workPerformed",label:"Durchgeführte Arbeiten",value:o.workPerformed,type:"textarea"},{name:"laborHours",label:"Arbeitszeit (Stunden)",value:o.laborHours,type:"number",required:true},{name:"mechanicNotes",label:"Interne Notizen",value:o.mechanicNotes,type:"textarea"}]});
   const addRecord = async (kind: CreateKind, values: Record<string, string>) => {
     setError("");
@@ -386,8 +407,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
               <Search className="h-4 w-4 text-steel" />
               <input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Kunde, Kennzeichen, Auftrag suchen"
+                onChange={(event) => setQuery(event.target.value.slice(0,120))}
+                onKeyDown={searchKeys}
+                aria-label="Schnellsuche in der Werkstatt"
+                maxLength={120}
+                placeholder="Kunde, FIN, Auftrag, Artikel"
                 className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
               />
             </div>
@@ -420,17 +444,34 @@ export function WorkshopApp({ data }: { data: AppData }) {
               <Search className="h-4 w-4 text-steel" />
               <input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => setQuery(event.target.value.slice(0,120))}
+                onKeyDown={searchKeys}
+                aria-label="Schnellsuche in der Werkstatt"
+                maxLength={120}
                 placeholder="Schnellsuche"
                 className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
               />
             </div>
           </div>
+          {query.trim().length>=2&&<section aria-label="Suchergebnisse" className="mx-auto max-w-[1500px] border-t border-slate-200 px-4 py-2 dark:border-white/10 sm:px-6">
+            <div className="flex items-center justify-between gap-2 pb-2">
+              <p role="status" className="text-sm font-bold">{searchResults.total} Treffer{searchResults.total>searchResults.hits.length?" · Auswahl eingrenzen":""}</p>
+              <button type="button" onClick={()=>setQuery("")} aria-label="Suche schließen" className="rounded-md border border-slate-200 p-2 dark:border-white/10"><X className="h-4 w-4"/></button>
+            </div>
+            <div className="max-h-[42vh] overflow-y-auto overscroll-contain space-y-1">
+              {searchResults.hits.map(hit=>{const config=modules.find(m=>m.id===hit.kind)!;const HitIcon=config.icon;return <button key={hit.kind+":"+hit.id} type="button" onClick={()=>openSearchHit(hit)} className="flex w-full min-w-0 items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-left hover:border-signal focus-visible:ring-2 focus-visible:ring-signal dark:border-white/10 dark:bg-[#111821]">
+                <HitIcon className="h-5 w-5 shrink-0 text-signal"/>
+                <span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-steel">{config.label}</span><strong className="block break-words">{hit.title}</strong><span className="block break-words text-xs text-steel">{hit.subtitle}</span></span><ArrowRight className="h-4 w-4 shrink-0"/>
+              </button>})}
+              {!searchResults.total&&<p className="p-3 text-sm text-steel">Keine passenden Einträge gefunden.</p>}
+            </div>
+          </section>}
         </header>
 
         <div className="mx-auto grid max-w-[1500px] grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]">
           <aside className="sticky top-[65px] hidden h-[calc(100vh-65px)] overflow-y-auto border-r border-black/10 bg-white/75 px-4 py-5 backdrop-blur-xl dark:border-white/10 dark:bg-[#0d131b]/80 lg:block">
             <Navigation active={active} setActive={navigateTo} modules={visibleModules} />
+            <PwaInstallPanel />
           </aside>
 
           {mobileNavOpen && (
@@ -447,6 +488,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
                   active={active}
                   setActive={navigateTo}
                 />
+                <PwaInstallPanel />
                 <div className="mt-4 grid gap-2 border-t border-slate-200 pt-4 dark:border-white/10">
                   <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={exportData}><Download className="h-5 w-5"/> Daten exportieren</button>
                   <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={async()=>{const response=await fetch("/api/auth/logout",{method:"POST"});if(!response.ok){setError("Abmeldung fehlgeschlagen.");return;}setMobileNavOpen(false);clearPrivateData();setRole(null);}}><LogOut className="h-5 w-5"/> Abmelden</button>
@@ -495,6 +537,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 setActive={navigateTo}
                 orderStatuses={orderStatuses}
                 onStatusChange={updateOrderStatus}
+                onOpenOrder={id=>{navigateTo("orders");setOrderFileId(id);}}
                 onBookingAction={handleBookingRequest}
               />
             )}
@@ -505,13 +548,14 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 onNewVehicle={role!== "Mechanic" ? ()=>openCreate("vehicle") : undefined}
               />
             )}
-            {active === "customers" && <CustomerFiles customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
-            {active === "vehicles" && <VehicleFiles initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)}/>}
+            {active === "customers" && <CustomerFiles key={navigationVersion} initialCustomerId={customerFileId} customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
+            {active === "vehicles" && <VehicleFiles key={navigationVersion} initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)} onOpenOrder={role!=="Reception"?id=>{navigateTo("orders");setOrderFileId(id);}:undefined} onOpenPart={role!=="Reception"?id=>{navigateTo("inventory");setPartFileId(id);}:undefined} onOpenTechnical={role!=="Reception"?id=>{navigateTo("technical");setTechnicalVehicleId(id);}:undefined} onRefresh={refreshData}/>}
             {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
-            {active === "orders" && <WorkshopOrders initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} parts={appData.parts} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
+            {active === "orders" && <WorkshopOrders key={navigationVersion} initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} allOrders={appData.workOrders} parts={appData.parts} onOpenTechnical={id=>{navigateTo("technical");setTechnicalVehicleId(id);}} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
             {active === "billing" && <BillingWorkspace invoicingEnabled={appData.invoicingEnabled} invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
-            {active === "inventory" && <Inventory parts={appData.parts} orders={appData.workOrders} onCreate={() => openCreate("part")} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} />}
-            {active === "reminders" && <Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} />}
+            {active === "technical" && role!=="Reception" && <TechnicalWorkspace key={navigationVersion} vehicles={appData.vehicles} initialVehicleId={technicalVehicleId} parts={appData.parts} onOpenPart={id=>{navigateTo("inventory");setPartFileId(id);}} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/>}
+            {active === "inventory" && <Inventory key={navigationVersion} initialPartId={partFileId} parts={appData.parts} orders={appData.workOrders} vehicles={appData.vehicles} onCreate={sku => openCreate("part",{sku})} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} onRefresh={refreshData} />}
+            {active === "reminders" && <><MaintenanceOverview plans={appData.maintenancePlans??[]} vehicles={appData.vehicles} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/><Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} /></>}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}
             {active === "reports" && <FinancialReports data={appData}/>}
             {active === "inspection" && <InspectionModule inspections={appData.inspections} packages={appData.packages} onCreate={() => openCreate("inspection")} />}
@@ -525,7 +569,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
           {quickModules.map(m => <button key={m.id} aria-current={active === m.id ? "page" : undefined} onClick={()=>navigateTo(m.id)}><m.icon className="h-5 w-5"/><span>{m.id === "dashboard" ? "Übersicht" : m.id === "calendar" ? "Termine" : m.label}</span></button>)}
           <button aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(true)}><Menu className="h-5 w-5"/><span>Mehr</span></button>
         </nav>
-        {editor&&<RecordEditor key={editor.id} title={editor.title} subtitle={editor.subtitle} fields={editor.fields} onClose={()=>setEditor(null)} onSave={values=>updateRecord(editor.kind,editor.id,values)}/>}
+        {editor&&<RecordEditor key={editor.id} scanVehicle={editor.kind==="vehicle"} title={editor.title} subtitle={editor.subtitle} fields={editor.fields} onClose={()=>setEditor(null)} onSave={values=>updateRecord(editor.kind,editor.id,values)}/>}
         {createKind==="invoice" ? <InvoiceDialog data={appData} initialType={createDefaults.invoiceType} customerId={createDefaults.customerId} onClose={()=>setCreateKind(null)} onSubmit={values=>addRecord("invoice",values)}/> : createKind && <CreateDialog key={createKind} defaults={createDefaults} data={appData} kind={createKind} onClose={() => setCreateKind(null)} onSubmit={(values) => addRecord(createKind, values)} />}
       </div>
     </main>
@@ -590,6 +634,7 @@ function LoginScreen({
                 <p className="mt-4 max-w-xl text-sm leading-6 text-steel">
                   Internes System für Kunden, Termine, Fahrzeuge und Aufträge.
                 </p>
+                <PwaInstallPanel />
               </div>
               <button
                 onClick={() => setDark(!dark)}
@@ -790,7 +835,7 @@ function EmptyState({
   );
 }
 
-type CreateContext={invoiceType?:DocumentKind;customerId?:string;vehicleId?:string;startsAt?:string};
+type CreateContext={invoiceType?:DocumentKind;customerId?:string;vehicleId?:string;startsAt?:string;sku?:string};
 function CreateDialog({
   defaults,
   data,
@@ -805,6 +850,7 @@ function CreateDialog({
   onSubmit: (values: Record<string, string>) => Promise<void>;
 }) {
   const [busy,setBusy]=useState(false);
+  const formRef=useRef<HTMLFormElement>(null);
   const [formError,setFormError]=useState("");
   const [customerId,setCustomerId]=useState(defaults.customerId||"");
   const [vehicleId,setVehicleId]=useState(defaults.vehicleId||"");
@@ -831,7 +877,8 @@ function CreateDialog({
         { name: "brand", label: "Marke" },
         { name: "model", label: "Modell" },
         { name: "licensePlate", label: "Kennzeichen" },
-        { name: "vin", label: "VIN" },
+        { name: "vin", label: "FIN / VIN (E)" },
+        {name:"hsn",label:"HSN (2.1)"},{name:"tsn",label:"TSN / Code (2.2)"},{name:"typeVariant",label:"Typ / Variante (D.2)"},{name:"firstRegistration",label:"Erstzulassung (B)",type:"date"},{name:"powerKw",label:"Leistung (kW)",type:"number"},{name:"displacementCc",label:"Hubraum (cm³)",type:"number"},
         { name: "mileage", label: "Kilometer", type: "number" },
         { name: "year", label: "Baujahr", type: "number" },
         { name: "fuelType", label: "Kraftstoff" }, {name:"tuvDate",label:"TÜV fällig am",type:"date"}
@@ -872,7 +919,11 @@ function CreateDialog({
       title: "Neues Teil anlegen",
       fields: [
         { name: "name", label: "Teilename" },
-        { name: "sku", label: "SKU" },
+        { name: "sku", label: "Artikelnummer (SKU)" },
+        { name: "ean", label: "EAN / GTIN (optional)" },
+        { name: "manufacturer", label: "Hersteller (optional)" },
+        { name: "manufacturerNumber", label: "Hersteller-Artikelnummer (optional)" },
+        { name: "oeNumber", label: "OE-Nummer (optional)" },
         { name: "quantity", label: "Bestand", type: "number" },
         { name: "purchasePrice", label: "Einkaufspreis", type: "number" },
         { name: "sellingPrice", label: "Verkaufspreis (€)", type: "number" },
@@ -910,7 +961,7 @@ function CreateDialog({
   return (
     <div className="fek-create-overlay fixed inset-0 z-[80] grid place-items-center bg-black/45 px-4 backdrop-blur-sm">
       <form
-        className="fek-create-dialog animated-enter premium-card max-h-[90vh] w-full max-w-2xl overflow-auto rounded-md p-5" role="dialog" aria-modal="true" aria-label={current.title}
+        ref={formRef} className="fek-create-dialog animated-enter premium-card max-h-[90vh] w-full max-w-2xl overflow-auto rounded-md p-5" role="dialog" aria-modal="true" aria-label={current.title}
         onSubmit={async(event) => {
           event.preventDefault(); if(busy)return;
           const values=Object.fromEntries(new FormData(event.currentTarget)) as Record<string,string>;
@@ -930,14 +981,16 @@ function CreateDialog({
               <X className="h-5 w-5" />
             </button>
           </div>
+          {kind==="vehicle"&&<><VehicleVinLookup onApply={values=>applyRegistrationToForm(formRef.current,values)}/><details className="mb-4"><summary className="cursor-pointer text-sm font-bold">Alternativ: Fahrzeugschein fotografieren</summary><div className="mt-2"><VehicleRegistrationScan onApply={values=>applyRegistrationToForm(formRef.current,values)}/></div></details></>}
           <div className="grid gap-3 sm:grid-cols-2">
             {needsCustomer && <label className="text-sm font-bold text-steel sm:col-span-2">Kunde auswählen<select className={inputClass} name="customerId" required value={customerId} onChange={e=>{setCustomerId(e.target.value);setVehicleId("");}}><option value="">Bitte auswählen</option>{data.customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone||"ohne Telefon"}</option>)}</select>{!data.customers.length&&<small>Bitte zuerst einen Kunden anlegen.</small>}</label>}
             {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{displayPlate(v.licensePlate)} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
             {current.fields.map((field) => (
               <label key={field.name} className="text-sm font-bold text-steel">{field.label}
-                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} defaultValue={field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&field.name!=="year"?0:undefined} required={["name","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
+                {field.type==="invoiceType"?<select name="type" className={inputClass}><option>Rechnung</option><option>Angebot</option></select>:field.name==="role"&&kind==="staff"?<select name="role" className={inputClass}><option value="MECHANIC">Mechaniker</option><option value="RECEPTION">Annahme</option><option value="ADMIN">Admin</option></select>:<input name={field.name} type={field.type??"text"} min={field.type==="number"?0:undefined} step={["purchasePrice","sellingPrice","laborCost","partsCost","discount","vatRate","laborHours","basePrice"].includes(field.name)?"0.01":undefined} inputMode={field.name==="ean"?"numeric":undefined} maxLength={field.name==="ean"?14:["oeNumber","manufacturerNumber","manufacturer"].includes(field.name)?128:undefined} defaultValue={field.name==="ean"&&defaults.sku&&validGtin(defaults.sku)?defaults.sku:field.name==="sku"?defaults.sku:field.name==="startsAt"?defaults.startsAt:field.name==="lowStockAt"?3:field.name==="vatRate"?data.settings.vatRate:field.type==="number"&&!["year","powerKw","displacementCc"].includes(field.name)?0:undefined} required={["name","sku","brand","model","licensePlate","title","startsAt","customerComplaint","dueAt","message","password","email"].includes(field.name)&&!(field.name==="email"&&kind==="customer")} className={inputClass}/>}
               </label>
             ))}
+            {kind==="part"&&<p className="text-xs text-steel sm:col-span-2">Katalogdaten sind optional. Die Fahrzeugkompatibilität wird erst nach Anschluss einer lizenzierten Teiledatenbank geprüft.</p>}
             {kind==="customer"&&<label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="gdprConsent"/> DSGVO-Einwilligung wurde erteilt</label>}
             {kind==="invoice"&&<p className="text-xs text-steel sm:col-span-2">Der Gesamtbetrag wird aus Arbeitslohn, Material, Rabatt und MwSt. berechnet.</p>}
             {formError&&<p role="alert" className="text-sm font-bold text-red-600 dark:text-red-300 sm:col-span-2">{formError}</p>}
@@ -962,66 +1015,31 @@ function Dashboard({
   setActive,
   orderStatuses,
   onStatusChange,
+  onOpenOrder,
   onBookingAction
 }: {
   data: AppData;
   role: UserRole;
   setActive: (module: (typeof modules)[number]["id"]) => void;
   orderStatuses: Record<string, string>;
-  onStatusChange: (orderId: string, status: string) => void;
+  onStatusChange: (orderId: string, status: string) => Promise<void>;
+  onOpenOrder:(id:string)=>void;
   onBookingAction: (id: string, action: OnlineRequestAction) => Promise<void>;
 }) {
-  const openInvoices = data.invoices.filter((invoice) => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
-  const lowStock = data.parts.filter((part) => part.quantity <= part.lowStockAt).length;
-  const activeOrders = data.workOrders.filter((order) => ["DIAGNOSE_LAEUFT", "WARTET_AUF_TEILE", "IN_ARBEIT"].includes(orderStatuses[order.id] ?? order.status)).length;
-  const isCleanInstall =
-    data.customers.length === 0 &&
-    data.vehicles.length === 0 &&
-    data.appointments.length === 0 &&
-    data.workOrders.length === 0 &&
-    data.invoices.length === 0 &&
-    data.bookingRequests.length === 0;
-
-  if (isCleanInstall) {
-    return (
-      <EmptyState
-        icon={Gauge}
-        title={`${role} Dashboard ist bereit`}
-        description="WerkstattPlan enthält keine Demo-Daten mehr. Starten Sie mit echten F.E.K Autopflege Kunden, Fahrzeugen und Aufträgen."
-        action={role === "Mechanic" ? "Fahrzeug Check-in öffnen" : role === "Reception" ? "Neuen Kunden anlegen" : "Erste Daten erfassen"}
-        onAction={() => setActive(role === "Mechanic" ? "checkin" : "customers")}
-      />
-    );
-  }
+  const openInvoices = data.invoices.filter(invoice => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
+  const lowStock = data.parts.filter(part => part.quantity <= part.lowStockAt).length;
+  const orders = summarizeOrders(data.workOrders,orderStatuses);
+  const appointments = summarizeAppointments(data.todayAppointments);
+  const openReminders=data.reminders.filter(reminder=>!reminder.done);
   const stats = [
-    {
-      label: "Heutige Termine",
-      value: data.todayAppointments.length,
-      icon: CalendarDays,
-      detail: "Annahme & Übergabe"
-    },
-    {
-      label: "Offene Aufträge",
-      value: data.metrics.openWorkOrders,
-      icon: ClipboardList,
-      detail: `${activeOrders} aktiv in Bearbeitung`
-    },
-    {
-      label: "Heute fertig",
-      value: data.metrics.completedToday,
-      icon: CheckCircle2,
-      detail: "Abgeschlossen & dokumentiert"
-    },
-    {
-      label: "Monatsumsatz",
-      value: currency.format(data.metrics.monthlyRevenue),
-      icon: BadgeEuro,
-      detail: `${openInvoices} offene Belege`
-    }
+    {label:"Heutige Termine", value:appointments.total, icon:CalendarDays, detail:`${appointments.pending.length} offen · ${appointments.completed} erledigt`, target:"calendar" as const},
+    {label:"Offene Aufträge", value:orders.open, icon:ClipboardList, detail:`${orders.working} in Arbeit · ${orders.waiting} warten`, target:"orders" as const},
+    {label:"Heute fertig", value:data.metrics.completedToday, icon:CheckCircle2, detail:"Abgeschlossene Arbeiten", target:"orders" as const},
+    {label:"Bezahlte Rechnungen", value:currency.format(data.metrics.monthlyRevenue), icon:BadgeEuro, detail:"In diesem Monat ausgestellt", target:"reports" as const}
   ];
 
   if (role === "Mechanic") {
-    return <MechanicDashboard data={data} orderStatuses={orderStatuses} onStatusChange={onStatusChange} setActive={setActive} />;
+    return <MechanicDashboard data={data} orderStatuses={orderStatuses} onStatusChange={onStatusChange} onOpenOrder={onOpenOrder} setActive={setActive} />;
   }
 
   if (role === "Reception") {
@@ -1033,38 +1051,38 @@ function Dashboard({
       <section className="animated-enter premium-card rounded-md p-4 sm:p-5">
         <div className="card-body grid gap-5 xl:grid-cols-[1.25fr_0.75fr] xl:items-center">
           <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-md border border-signal/20 bg-signal/10 px-3 py-1 text-xs font-black uppercase tracking-[0.16em] text-signal">
-              <Sparkles className="h-3.5 w-3.5" />
-              Service Command Center
+            <p className="mb-2 text-sm font-bold text-steel">{new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date())}</p>
+            <h2 className="text-2xl font-black tracking-tight sm:text-4xl">Tagesübersicht</h2>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" className="fek-action primary" onClick={()=>setActive("checkin")}><PenLine className="h-4 w-4"/>Check-in</button>
+              <button type="button" className="fek-action secondary" onClick={()=>setActive("customers")}><Users className="h-4 w-4"/>Kunden</button>
+              <button type="button" className="fek-action secondary" onClick={()=>setActive("calendar")}><CalendarDays className="h-4 w-4"/>Kalender</button>
             </div>
-            <h2 className="text-2xl font-black tracking-tight sm:text-4xl">F.E.K Autopflege Tagessteuerung</h2>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-steel">
-              Alle aktiven Vorgänge, Termine, Erinnerungen und Belege auf einer präzisen Werkstattansicht.
-            </p>
           </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <StatusPill label="Werkstattplätze" value={`${data.metrics.workshopVehicles.length} belegt`} />
+            <StatusPill label="Fahrzeuge vor Ort" value={`${orders.vehicles.length}`} />
             <StatusPill label="Teilewarnung" value={`${lowStock} niedrig`} />
-            <StatusPill label="Zahlung" value={`${openInvoices} offen`} />
-            <StatusPill label="Prüfberichte" value={`${data.inspections.length} aktiv`} />
+            <StatusPill label="Rechnungen" value={`${openInvoices} offen`} />
+            <StatusPill label="Erinnerungen" value={`${openReminders.length} offen`} />
           </div>
         </div>
       </section>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="fek-kpi-grid grid gap-3 xl:grid-cols-4">
         {stats.map((stat, index) => (
-          <KpiCard key={stat.label} stat={stat} index={index} />
+          <KpiCard key={stat.label} stat={stat} index={index} onClick={()=>setActive(stat.target)} />
         ))}
       </div>
 
-      <OperationsStrip data={data} />
+      <OperationsStrip intake={appointments.pending.length} orders={orders} />
 
       {role === "Admin" && <div id="online-requests" className="scroll-mt-40"><BookingRequestsPanel requests={data.bookingRequests} onAction={onBookingAction} /></div>}
 
       <div className="grid gap-5 xl:grid-cols-[1.35fr_0.85fr]">
-        <Panel title="Heute in der Annahme" action={`${data.todayAppointments.length} Termine`}>
+        <Panel title="Heute in der Annahme" action={`${appointments.pending.length} offen`}>
           <div className="space-y-3">
-            {data.todayAppointments.map((appointment) => (
+            {appointments.pending.length===0&&<p className="text-sm text-steel">Keine offenen Termine heute.</p>}
+            {appointments.pending.map((appointment) => (
               <Row key={appointment.id}>
                 <div>
                   <div className="font-bold">{formatTime(appointment.startsAt)} - {appointment.title}</div>
@@ -1077,13 +1095,14 @@ function Dashboard({
             ))}
           </div>
         </Panel>
-        <Panel title="Fahrzeuge in der Werkstatt" action={`${data.metrics.workshopVehicles.length} aktiv`}>
+        <Panel title="Fahrzeuge in der Werkstatt" action={`${orders.vehicles.length} vor Ort`}>
           <div className="space-y-2">
-            {data.metrics.workshopVehicles.map((vehicle) => (
-              <div key={vehicle} className="scan-line rounded-md border border-slate-200 bg-slate-100 px-3 py-3 text-sm font-semibold shadow-sm dark:border-white/10 dark:bg-white/10">
+            {orders.vehicles.length===0&&<p className="text-sm text-steel">Aktuell keine Fahrzeuge in der Werkstatt.</p>}
+            {orders.vehicles.map((vehicle) => (
+              <div key={vehicle.id} className="scan-line rounded-md border border-slate-200 bg-slate-100 px-3 py-3 text-sm font-semibold shadow-sm dark:border-white/10 dark:bg-white/10">
                 <div className="flex items-center gap-2">
                   <Car className="h-4 w-4 text-signal" />
-                  <span>{vehicle}</span>
+                  <span>{displayPlate(vehicle.licensePlate)} · {vehicle.brand} {vehicle.model}</span>
                 </div>
               </div>
             ))}
@@ -1091,7 +1110,8 @@ function Dashboard({
         </Panel>
       </div>
       <Panel title="Anstehende Erinnerungen" action="TÜV, Öl, Bremsen">
-        <ReminderGrid reminders={data.reminders} />
+        {openReminders.length ? <ReminderGrid reminders={openReminders} /> : <p className="text-sm text-steel">Keine offenen Erinnerungen.</p>}
+        <button type="button" className="fek-action secondary mt-3 w-full" onClick={()=>setActive("reminders")}>Erinnerungen öffnen <ArrowRight className="h-4 w-4"/></button>
       </Panel>
     </div>
   );
@@ -1099,7 +1119,8 @@ function Dashboard({
 
 function KpiCard({
   stat,
-  index
+  index,
+  onClick
 }: {
   stat: {
     label: string;
@@ -1108,32 +1129,34 @@ function KpiCard({
     detail: string;
   };
   index: number;
+  onClick:()=>void;
 }) {
   const Icon = stat.icon;
   return (
-    <article className={clsx("animated-enter kpi-card premium-card rounded-md p-4", index === 1 && "stagger-1", index === 2 && "stagger-2", index === 3 && "stagger-3")}>
-      <div className="card-body flex h-full flex-col">
-        <div className="flex items-start justify-between gap-3">
-          <div>
+    <button type="button" onClick={onClick} className={clsx("fek-kpi-link animated-enter kpi-card premium-card rounded-md p-4 text-left w-full", index === 1 && "stagger-1", index === 2 && "stagger-2", index === 3 && "stagger-3")}>
+      <span className="card-body flex h-full flex-col">
+        <span className="flex items-start justify-between gap-3">
+          <span>
             <span className="text-xs font-black uppercase tracking-[0.14em] text-steel">{stat.label}</span>
-            <div className="mt-3 text-3xl font-black tracking-tight">{stat.value}</div>
-          </div>
-          <div className="grid h-11 w-11 place-items-center rounded-md bg-ink text-white shadow-lg shadow-ink/20 dark:bg-white dark:text-ink">
+            <span className="fek-kpi-value block mt-3 text-3xl font-black tracking-tight tabular-nums">{stat.value}</span>
+          </span>
+          <span className="grid h-11 w-11 place-items-center rounded-md bg-ink text-white shadow-lg shadow-ink/20 dark:bg-white dark:text-ink">
             <Icon className="h-5 w-5" />
-          </div>
-        </div>
-        <p className="mt-3 text-sm font-semibold text-graphite dark:text-slate-200">{stat.detail}</p>
-      </div>
-    </article>
+          </span>
+        </span>
+        <span className="mt-3 text-sm font-semibold text-graphite dark:text-slate-200">{stat.detail}</span>
+        <ArrowRight className="mt-auto self-end h-4 w-4 text-signal" aria-hidden="true"/>
+      </span>
+    </button>
   );
 }
 
-function OperationsStrip({ data }: { data: AppData }) {
+function OperationsStrip({ intake,orders }: { intake:number;orders:ReturnType<typeof summarizeOrders> }) {
   const lanes = [
-    { label: "Annahme", value: data.todayAppointments.length, helper: "Termine heute" },
-    { label: "Diagnose", value: data.workOrders.filter((order) => order.status === "DIAGNOSE_LAEUFT").length, helper: "laufend" },
-    { label: "Teile", value: data.workOrders.filter((order) => order.status === "WARTET_AUF_TEILE").length, helper: "wartend" },
-    { label: "Auslieferung", value: data.workOrders.filter((order) => ["FERTIG", "BEZAHLT"].includes(order.status)).length, helper: "bereit" }
+    { label: "Annahme", value: intake, helper: "offene Termine" },
+    { label: "Diagnose", value: orders.diagnosing, helper: "laufend" },
+    { label: "Teile", value: orders.waiting, helper: "wartend" },
+    { label: "Auslieferung", value: orders.ready, helper: "bereit" }
   ];
 
   return (
@@ -1597,11 +1620,13 @@ function MechanicDashboard({
   data,
   orderStatuses,
   onStatusChange,
+  onOpenOrder,
   setActive
 }: {
   data: AppData;
   orderStatuses: Record<string, string>;
-  onStatusChange: (orderId: string, status: string) => void;
+  onStatusChange: (orderId: string, status: string) => Promise<void>;
+  onOpenOrder:(id:string)=>void;
   setActive: (module: (typeof modules)[number]["id"]) => void;
 }) {
   const activeJobs = data.workOrders.filter((order) => !["BEZAHLT", "ABGEHOLT"].includes(orderStatuses[order.id] ?? order.status));
@@ -1633,7 +1658,7 @@ function MechanicDashboard({
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <TouchAction icon={PlayCircle} label="Nächsten Job öffnen" onClick={() => setActive("orders")} />
+            <TouchAction icon={PlayCircle} label="Aufträge öffnen" onClick={() => setActive("orders")} />
             <TouchAction icon={PenLine} label="Fahrzeug Check-in" onClick={() => setActive("checkin")} />
             <TouchAction icon={Package} label="Teile prüfen" onClick={() => setActive("inventory")} />
             <TouchAction icon={ClipboardCheck} label="Inspektion" onClick={() => setActive("inspection")} />
@@ -1643,7 +1668,7 @@ function MechanicDashboard({
 
       <div className="grid gap-4 xl:grid-cols-2">
         {activeJobs.map((order) => (
-          <MechanicJobCard key={order.id} order={order} status={orderStatuses[order.id] ?? order.status} onStatusChange={onStatusChange} />
+          <MechanicJobCard key={order.id} order={order} status={orderStatuses[order.id] ?? order.status} onStatusChange={onStatusChange} onOpen={()=>onOpenOrder(order.id)} />
         ))}
       </div>
     </div>
@@ -1651,6 +1676,7 @@ function MechanicDashboard({
 }
 
 function ReceptionDashboard({ data, setActive }: { data: AppData; setActive: (module: (typeof modules)[number]["id"]) => void }) {
+  const appointments=summarizeAppointments(data.todayAppointments);
   if (data.customers.length === 0 && data.appointments.length === 0) {
     return (
       <EmptyState
@@ -1687,9 +1713,10 @@ function ReceptionDashboard({ data, setActive }: { data: AppData; setActive: (mo
       </section>
 
       <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
-        <Panel title="Nächste Annahmen" action={`${data.todayAppointments.length} heute`}>
+        <Panel title="Nächste Annahmen" action={`${appointments.pending.length} offen`}>
           <div className="space-y-3">
-            {data.todayAppointments.map((appointment) => (
+            {appointments.pending.length===0&&<p className="text-sm text-steel">Keine offenen Termine heute.</p>}
+            {appointments.pending.map((appointment) => (
               <Row key={appointment.id}>
                 <div>
                   <div className="text-lg font-black">{formatTime(appointment.startsAt)} · {appointment.customer.name}</div>
@@ -1734,12 +1761,17 @@ function TouchAction({ icon: Icon, label, onClick }: { icon: ComponentType<{ cla
 function MechanicJobCard({
   order,
   status,
-  onStatusChange
+  onStatusChange,
+  onOpen
 }: {
   order: WorkOrder;
   status: string;
-  onStatusChange: (orderId: string, status: string) => void;
+  onStatusChange: (orderId: string, status: string) => Promise<void>;
+  onOpen:()=>void;
 }) {
+  const [saving,setSaving]=useState(false),[error,setJobError]=useState("");
+  const inFlight=useRef(false);
+  const change=async(next:string)=>{if(inFlight.current||next===status)return;inFlight.current=true;setSaving(true);setJobError("");try{await onStatusChange(order.id,next);}catch(e){setJobError(e instanceof Error?e.message:"Status konnte nicht gespeichert werden.");}finally{inFlight.current=false;setSaving(false);}};
   const fastStatuses = ["ANGENOMMEN", "DIAGNOSE_LAEUFT", "WARTET_AUF_TEILE", "IN_ARBEIT", "FERTIG"];
   return (
     <article className="animated-enter premium-card rounded-md p-4">
@@ -1757,7 +1789,7 @@ function MechanicJobCard({
           {fastStatuses.map((nextStatus) => (
             <button
               key={nextStatus}
-              onClick={() => onStatusChange(order.id, nextStatus)}
+              type="button" aria-pressed={status===nextStatus} disabled={saving||status===nextStatus} onClick={() => void change(nextStatus)}
               className={clsx(
                 "touch-button min-h-[68px] rounded-md border px-2 py-3 text-xs font-black transition hover:-translate-y-0.5",
                 status === nextStatus
@@ -1769,6 +1801,9 @@ function MechanicJobCard({
             </button>
           ))}
         </div>
+        {saving&&<p role="status" className="mt-2 text-sm text-steel">Status wird gespeichert…</p>}
+        {error&&<p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-300">{error}</p>}
+        <button type="button" className="fek-action secondary mt-3 w-full" disabled={saving} onClick={onOpen}>Auftrag öffnen <ArrowRight className="h-4 w-4"/></button>
       </div>
     </article>
   );
