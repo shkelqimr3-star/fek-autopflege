@@ -1,6 +1,6 @@
 "use client";
 import {useRef,useState} from "react";
-import {ArrowLeft,ArrowRight,Camera,CheckCircle2,ClipboardList,Package,Plus,Search,Pencil,LayoutGrid,List,Clock3,X,ChevronDown,Trash2,BookOpen} from "lucide-react";
+import {ArrowLeft,ArrowRight,Camera,CheckCircle2,ClipboardList,Package,Plus,Search,Pencil,LayoutGrid,List,Clock3,X,ChevronDown,Trash2,Box} from "lucide-react";
 import {OrderDocumentation} from "@/components/order-documentation";
 import {displayPlate} from "@/lib/format";
 import type {WorkOrder} from "@/lib/workshop-types";
@@ -68,7 +68,7 @@ export function WorkshopOrders({initialOrderId,orders,allOrders=orders,parts,onO
    </section>
    <nav className="fek-order-jumps" aria-label="Auftragsbereiche">
     <button className="fek-action secondary" type="button" onClick={()=>moveTo("order-work")}><ClipboardList size={17}/> Arbeiten</button>
-    {onOpenTechnical&&<button type="button" className="fek-action secondary" onClick={()=>onOpenTechnical(o.vehicle.id)}><BookOpen size={17}/> Technische Daten</button>}
+    {onOpenTechnical&&<button type="button" className="fek-action secondary" onClick={()=>onOpenTechnical(o.vehicle.id)}><Box size={17}/> 3D-Explorer</button>}
     <button className="fek-action secondary" type="button" onClick={()=>moveTo("order-material")}><Package size={17}/> Material</button>
     <button className="fek-action secondary" type="button" onClick={()=>moveTo("order-doc")}><Camera size={17}/> Doku</button>
    </nav>

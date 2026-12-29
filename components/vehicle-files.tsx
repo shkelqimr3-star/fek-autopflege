@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Car, CalendarDays, ClipboardCheck, ClipboardList, FileText, Gauge, Wrench, Bell, Pencil, Plus, Search, Download, Package, History, BookOpen } from "lucide-react";
+import { ArrowLeft, ArrowRight, Car, CalendarDays, ClipboardCheck, ClipboardList, FileText, Gauge, Wrench, Bell, Pencil, Plus, Search, Download, Package, History, Box } from "lucide-react";
 import type { AppData, UserRole, Vehicle } from "@/lib/workshop-types";
 import { formatDate, number, displayPlate } from "@/lib/format";
 import { daysUntil, vehicleActivity, filterVehicleActivity, type Activity } from "@/lib/workshop-insights";
@@ -77,7 +77,7 @@ export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreat
       {selected.notes&&<div className="mt-4 rounded-lg bg-slate-100 p-3 text-sm dark:bg-white/5"><strong>Fahrzeugnotizen</strong><p className="mt-1 whitespace-pre-wrap break-words">{selected.notes}</p></div>}
     </section>
     <div className="grid gap-3 sm:grid-cols-2"><Due label="TÜV / HU" date={selected.tuvDate}/><Due label="Nächster Ölservice" date={selected.nextOilService}/></div>
-    {role!=="Reception"&&onOpenTechnical&&<button type="button" className="fek-action secondary w-full" onClick={()=>onOpenTechnical(selected.id)}><BookOpen size={18}/> Technische Bibliothek öffnen</button>}
+    {role!=="Reception"&&onOpenTechnical&&<button type="button" className="fek-action secondary w-full" onClick={()=>onOpenTechnical(selected.id)}><Box size={18}/> 3D-Explorer öffnen</button>}
     {role!=="Reception"&&<PartFitmentLookup key={selected.id} vehicle={selected} parts={data.parts} orders={data.workOrders} onSelectPart={onOpenPart} selectLabel="Artikelakte öffnen" onOpenOrder={onOpenOrder}/>}
     <MaintenanceWorkspace key={selected.id} vehicle={selected} plans={(data.maintenancePlans??[]).filter(p=>p.vehicleId===selected.id)} canEdit={role!=="Reception"} onChanged={async()=>{await onRefresh();setReload(r=>r+1);}}/>
     <section className="fek-stock-panel">

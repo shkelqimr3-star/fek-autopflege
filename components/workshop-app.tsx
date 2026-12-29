@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEven
 import {
   ArrowRight,
   BadgeEuro,
-  BookOpen,
+  Box,
   Bell,
   CalendarDays,
   Car,
@@ -71,7 +71,7 @@ const modules = [
   { id: "orders", label: "Aufträge", icon: ClipboardList },
   { id: "billing", label: "Angebote & Rechnungen", icon: FileText },
   { id: "inventory", label: "Lager", icon: Package },
-  { id: "technical", label: "Technische Bibliothek", icon: BookOpen },
+  { id: "technical", label: "3D-Explorer", icon: Box },
   { id: "reminders", label: "Erinnerungen", icon: Bell },
   { id: "communication", label: "Kommunikation", icon: Phone },
   { id: "reports", label: "Reports", icon: BadgeEuro },
@@ -553,7 +553,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
             {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
             {active === "orders" && <WorkshopOrders key={navigationVersion} initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} allOrders={appData.workOrders} parts={appData.parts} onOpenTechnical={id=>{navigateTo("technical");setTechnicalVehicleId(id);}} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
             {active === "billing" && <BillingWorkspace invoicingEnabled={appData.invoicingEnabled} invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
-            {active === "technical" && role!=="Reception" && <TechnicalWorkspace key={navigationVersion} vehicles={appData.vehicles} initialVehicleId={technicalVehicleId} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/>}
+            {active === "technical" && role!=="Reception" && <TechnicalWorkspace key={navigationVersion} vehicles={appData.vehicles} initialVehicleId={technicalVehicleId} parts={appData.parts} onOpenPart={id=>{navigateTo("inventory");setPartFileId(id);}} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/>}
             {active === "inventory" && <Inventory key={navigationVersion} initialPartId={partFileId} parts={appData.parts} orders={appData.workOrders} vehicles={appData.vehicles} onCreate={sku => openCreate("part",{sku})} onDelete={(id) => deleteRecord("part", id)} onUpdate={(id,values)=>updateRecord("part",id,values)} canDelete={role==="Admin"} onRefresh={refreshData} />}
             {active === "reminders" && <><MaintenanceOverview plans={appData.maintenancePlans??[]} vehicles={appData.vehicles} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/><Reminders reminders={appData.reminders} onToggle={async(id,done)=>{try{await updateRecord("reminder",id,{done:String(done)})}catch(e){setError(e instanceof Error?e.message:"Speichern fehlgeschlagen.")}}} onCreate={() => openCreate("reminder")} onDelete={(id) => deleteRecord("reminder", id)} /></>}
             {active === "communication" && <Communication customers={filteredCustomers} onCreate={() => openCreate("customer")} />}
