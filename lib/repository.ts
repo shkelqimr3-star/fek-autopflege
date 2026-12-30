@@ -118,5 +118,5 @@ export async function loadWorkshopRows(role: SessionUser["role"]): Promise<Works
 
 }
 export async function findInvoice(id:string){return getDb().invoice.findUnique({where:{id},include:{customer:true,workOrder:{include:{vehicle:true}},items:true}});}
-export async function findInspection(id:string){return getDb().inspection.findUnique({where:{id},include:{package:true,items:true}});}
+export async function findInspection(id:string){return getDb().inspection.findUnique({where:{id},include:{package:true,vehicle:{include:{customer:true}},items:true}});}
 export async function getCompanySettings(){return (await getDb().companySettings.findFirst()) ?? {companyName:"F.E.K Autopflege",address:"Birkenstraße 5, 71573 Allmersbach im Tal",phone:"0151 68809303",email:"f.e.k-autopflege@outlook.de",taxNumber:"",vatRate:19};}
