@@ -6,6 +6,7 @@ import { invoicingEnabled, invoicingDisabledMessage } from "@/lib/invoicing-avai
 import { BillingError, calculateDocument, parseDocumentDate } from "@/lib/billing";
 import { appointmentStatuses } from "@/lib/workshop-workflow";
 import type { Prisma } from "@prisma/client";
+import { recordRetryId, validRetryKey } from "@/lib/record-retry";
 import { randomUUID } from "crypto";
 import { boundedJson, imageData, RequestError } from "@/lib/request-security";
 import { cookies } from "next/headers";
@@ -86,10 +87,20 @@ export async function POST(request: Request) {
 
   if(permission.user?.role==="MECHANIC" && (kind==="part" || (kind==="order" && ["BEZAHLT","ABGEHOLT"].includes(values.status))))return NextResponse.json({error:"Keine Berechtigung fuer diese Aktion."},{status:403});
   const db = getDb();
+  const key = request.headers.get("Idempotency-Key");
+  const model = {customer:"customer", vehicle:"vehicle", appointment:"appointment", order:"workOrder",
+    invoice:"invoice", part:"part", reminder:"reminder", inspection:"inspectionPackage", staff:"staffUser"}[kind];
+  let retryId: string | undefined;
   try {
+    if (key !== null) {
+      if (!validRetryKey(key)) invalid("Ungültige Vorgangsnummer.");
+      retryId = recordRetryId(permission.user!.id, kind, key, values);
+    }
+    const identity = retryId ? {id:retryId} : {};
     if (kind === "customer") {
       await db.customer.create({
         data: {
+          ...identity,
           name: values.name || "Neuer Kunde",
           phone: values.phone || "",
           whatsapp: values.whatsapp || values.phone || "",
@@ -105,6 +116,7 @@ export async function POST(request: Request) {
       const customer = await selectedCustomer(db, values);
       await db.vehicle.create({
         data: {
+          ...identity,
           customerId: customer.id,
           brand: values.brand || "",
           model: values.model || "",
@@ -134,6 +146,7 @@ export async function POST(request: Request) {
       if(values.status&&!appointmentStatuses.some(s=>s===values.status))invalid("Ungültiger Terminstatus.");
       await db.appointment.create({
         data: {
+          ...identity,
           customerId: customer.id,
           vehicleId: vehicle.id,
           startsAt:startsAt!,
@@ -153,6 +166,7 @@ export async function POST(request: Request) {
       if(values.status&&!["GEPLANT","ANGENOMMEN","DIAGNOSE_LAEUFT","WARTET_AUF_TEILE","IN_ARBEIT","FERTIG","BEZAHLT","ABGEHOLT"].includes(values.status))invalid("Ungültiger Auftragsstatus.");
       await tx.workOrder.create({
         data: {
+          ...identity,
           number: await allocateOrderNumber(tx),
           customerId: customer.id,
           vehicleId: vehicle.id,
@@ -203,6 +217,7 @@ export async function POST(request: Request) {
         }
         await tx.invoice.create({
         data: {
+          ...identity,
           number,
           snapshot,
           customerId: customer.id,
@@ -220,7 +235,7 @@ export async function POST(request: Request) {
     }
 
     if (kind === "part") {
-      await db.part.create({data: partFields({...values,sku:values.sku?.trim()||`SKU-${Date.now()}`},true)});
+      await db.part.create({data: {...identity,...partFields({...values,sku:values.sku?.trim()||`SKU-${Date.now()}`},true)}});
     }
 
     if (kind === "reminder") {
@@ -228,6 +243,7 @@ export async function POST(request: Request) {
       if (!vehicle) return NextResponse.json({ error: "Bitte zuerst ein Fahrzeug anlegen." }, { status: 400 });
       await db.reminder.create({
         data: {
+          ...identity,
           vehicleId: vehicle.id,
           type: values.type || "INDIVIDUELL",
           dueAt: dateOrNow(values.dueAt),
@@ -241,6 +257,7 @@ export async function POST(request: Request) {
       const checklist = values.checklist ? values.checklist.split("\n").filter(Boolean) : [];
       await db.inspectionPackage.create({
         data: {
+          ...identity,
           name: values.name || "Neues Inspektionspaket",
           description: values.description || "",
           basePrice: Number(values.basePrice || 0),
@@ -254,11 +271,20 @@ export async function POST(request: Request) {
       const role=({Mechanic:"MECHANIC",Reception:"RECEPTION",Admin:"ADMIN"} as Record<string,string>)[values.role]||values.role||"MECHANIC";
       if(!["ADMIN","MECHANIC","RECEPTION"].includes(role))invalid("Ungültige Rolle.");
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email||"")||values.email.length>254)invalid("Ungültige E-Mail-Adresse.");
-      await db.staffUser.create({data:{name:values.name||"Neuer Benutzer",email:values.email.trim().toLowerCase(),passwordHash:await hashPassword(values.password),role}});
+      await db.staffUser.create({data:{...identity,name:values.name||"Neuer Benutzer",email:values.email.trim().toLowerCase(),passwordHash:await hashPassword(values.password),role}});
     }
 
     return NextResponse.json({ ok: true });
   } catch(error) {
+    // Only acknowledge the exact same committed write. Unrelated unique
+    // conflicts (e.g. another vehicle with that plate) remain real errors.
+    const code = (error as {code?:string})?.code;
+    if (retryId && (code === "P2002" || code === "P2034")) {
+      try {
+        const saved = await db[model].findUnique({where:{id:retryId}, select:{id:true}});
+        if (saved?.id === retryId) return NextResponse.json({ok:true});
+      } catch (lookupError) { return dbError(lookupError); }
+    }
     return dbError(error);
   }
 }

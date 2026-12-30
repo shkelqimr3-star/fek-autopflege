@@ -24,3 +24,9 @@ test("skip only unchanged notifications, including edits with the same status", 
   assert.ok(!sameRequests([a], [{...a, message:"changed"}]));
   assert.ok(!sameRequests([a,b], [a]));
 });
+
+import {nextPollDelay} from "../lib/booking-live";
+test("polling backs off during idle periods and retries, then resets on change", () => {
+  assert.deepEqual([0,1,2,4,5,500].map(n => nextPollDelay(n,0)), [15000,15000,30000,30000,60000,60000]);
+  assert.deepEqual([1,2,3,2000].map(n => nextPollDelay(0,n)), [30000,60000,120000,120000]);
+});

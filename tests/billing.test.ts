@@ -39,3 +39,14 @@ test("PDF renders a multipage document with 50 lines and immutable position data
  assert.equal(bytes.subarray(0,5).toString(),"%PDF-");assert.ok(bytes.length>10000);
  assert.ok((bytes.toString("latin1").match(/\/Type \/Page\b/g)||[]).length>1);
 });
+test("monthly totals use cents, isolate quotes and honor both Berlin month boundaries",()=>{
+ const docs=[
+   {...invoice("a","Rechnung","BEZAHLT","2026-03-31T22:00:00Z"),laborCost:.1,total:.1},
+   {...invoice("b","Rechnung","OFFEN","2026-04-30T21:59:59Z"),laborCost:.2,total:.2},
+   invoice("c","Angebot","OFFEN","2026-04-30T21:59:59Z"),
+   invoice("d","Rechnung","BEZAHLT","2026-04-30T22:00:00Z")
+ ];
+ const [m] = monthlyDocuments(docs,1,new Date("2026-04-05T00:00:00Z"));
+ assert.equal(m.gross,.3);assert.equal(m.net,.3);assert.equal(m.paid,.1);assert.equal(m.open,.2);
+ assert.equal(m.tax,0);assert.equal(m.quoteValue,119);assert.equal(m.bills,2);
+});

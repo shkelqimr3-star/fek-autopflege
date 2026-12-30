@@ -5,8 +5,13 @@ import { summarizeOrders } from "@/lib/dashboard-metrics";
 import { displayPlate } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth";
-import type { AppData, WorkOrder } from "@/lib/workshop-types";
+import { expandWorkshop, type WorkshopRows } from "./workshop-rows";
+import type { AppData, Vehicle } from "@/lib/workshop-types";
 export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
+  return expandWorkshop(await loadWorkshopRows(role));
+}
+
+export async function loadWorkshopRows(role: SessionUser["role"]): Promise<WorkshopRows> {
   const prisma = getDb();
   const admin=role==="ADMIN", mechanic=role==="MECHANIC", reception=role==="RECEPTION";
   const workOrderFields={id:true,number:true,customerId:true,vehicleId:true,customerComplaint:true,diagnosis:true,workPerformed:true,laborHours:true,mechanicNotes:true,status:true,completedAt:true,createdAt:true};
@@ -32,15 +37,15 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
       settings,
       completedToday
     ] = await Promise.all([
-      prisma.customer.findMany({ include: { vehicles: true }, orderBy: { name: "asc" } }),
-      prisma.vehicle.findMany({ include: { customer: true, reminders: true }, orderBy: { licensePlate: "asc" } }),
-      prisma.appointment.findMany({ include: { customer: true, vehicle: true }, orderBy: { startsAt: "asc" } }),
-      reception ? Promise.resolve([]) : prisma.workOrder.findMany({ select: {...workOrderFields,customer:true,vehicle:true,parts:true,invoice:{select:{id:true}}}, orderBy: { createdAt: "desc" } }),
-      mechanic ? Promise.resolve([]) : prisma.invoice.findMany({ select: {...invoiceFields,customer:true,items:true,workOrder:{select:workOrderFields}}, orderBy: { issuedAt: "desc" } }),
+      prisma.customer.findMany({ ...(mechanic ? {select:{id:true,name:true}} : {}), orderBy: { name: "asc" } }),
+      prisma.vehicle.findMany({ orderBy: { licensePlate: "asc" } }),
+      prisma.appointment.findMany({ orderBy: { startsAt: "asc" } }),
+      reception ? Promise.resolve([]) : prisma.workOrder.findMany({ select: {...workOrderFields,parts:true,invoice:{select:{id:true}}}, orderBy: { createdAt: "desc" } }),
+      mechanic ? Promise.resolve([]) : prisma.invoice.findMany({ select: {...invoiceFields,items:true,workOrder:{select:workOrderFields}}, orderBy: { issuedAt: "desc" } }),
       reception ? Promise.resolve([]) : prisma.part.findMany({ orderBy: { name: "asc" }, ...(mechanic?{select:{id:true,name:true,sku:true,ean:true,oeNumber:true,manufacturerNumber:true,manufacturer:true,quantity:true,sellingPrice:true,lowStockAt:true}}:{}) }),
-      prisma.reminder.findMany({ include: { vehicle: { include: { customer: true } } }, orderBy: { dueAt: "asc" } }),
+      prisma.reminder.findMany({ orderBy: { dueAt: "asc" } }),
       prisma.maintenancePlan.findMany({orderBy:[{active:"desc"},{category:"asc"}],select:{id:true,vehicleId:true,category:true,dueDate:true,dueMileage:true,intervalMonths:true,intervalKm:true,active:true,lastServiceDate:true,lastServiceMileage:true,version:true}}),
-      reception ? Promise.resolve([]) : prisma.inspection.findMany({ select: {id:true,packageId:true,vehicleId:true,reportNumber:true,notes:true,recommendation:true,estimatedCost:true,createdAt:true,package:true,vehicle:{include:{customer:true}},items:true}, orderBy: { createdAt: "desc" } }),
+      reception ? Promise.resolve([]) : prisma.inspection.findMany({ select: {id:true,packageId:true,vehicleId:true,reportNumber:true,notes:true,recommendation:true,estimatedCost:true,createdAt:true,package:true,items:true}, orderBy: { createdAt: "desc" } }),
       reception ? Promise.resolve([]) : prisma.inspectionPackage.findMany({ orderBy: { basePrice: "asc" } }),
       admin ? Promise.all([prisma.portalRequest.findMany({ where:{status:{in:["ANGEFRAGT",QUOTE_PENDING]}},select:bookingFields,orderBy:[{createdAt:"desc"},{id:"desc"}] }),prisma.portalRequest.findMany({where:{status:{in:["ABGELEHNT","BESTAETIGT","KONVERTIERT"]}},select:bookingFields,orderBy:[{createdAt:"desc"},{id:"desc"}],take:3}),prisma.portalRequest.findMany({where:{status:{in:[QUOTE_DONE,QUOTE_REJECTED]}},select:bookingFields,orderBy:[{createdAt:"desc"},{id:"desc"}],take:3})]).then(([pending,recent,quotes])=>[...pending,...recent,...quotes]) : Promise.resolve([]),
       admin ? prisma.staffUser.findMany({ select: { id: true, name: true, email: true, role: true }, orderBy: { role: "asc" } }) : Promise.resolve([]),
@@ -54,8 +59,13 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
     const monthlyRevenue = admin ? invoices.reduce((sum: number, invoice: {
       type: string; status: string; issuedAt: Date; total: number;
     }) => invoice.type === "Rechnung" && invoice.status === "BEZAHLT" &&
-      invoice.issuedAt >= monthStart && invoice.issuedAt < monthEnd ? sum + invoice.total : sum, 0) : 0;
-    const orderSummary = summarizeOrders(workOrders as Pick<WorkOrder,"id"|"status"|"vehicle">[]);
+      invoice.issuedAt >= monthStart && invoice.issuedAt < monthEnd ? sum + Math.round(invoice.total * 100) : sum, 0) / 100 : 0;
+    const byVehicle = new Map<string, Vehicle>(vehicles.map((v: Vehicle) => [v.id, v]));
+    const orderSummary = summarizeOrders(workOrders.map((o: {id:string; status:string; vehicleId:string}) => {
+      const vehicle = byVehicle.get(o.vehicleId);
+      if (!vehicle) throw new Error("Fahrzeug fehlt.");
+      return {id:o.id, status:o.status, vehicle};
+    }) as {id:string;status:string;vehicle:Vehicle}[]);
     const workshopVehicles = orderSummary.vehicles.map(vehicle => `${displayPlate(vehicle.licensePlate)} · ${vehicle.brand} ${vehicle.model}`);
 
     const redact=(key:string,value:any)=>{
@@ -68,10 +78,11 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
     };
     return JSON.parse(
       JSON.stringify({
-        customers,
+        format: "rows-v1",
+        customers: mechanic ? customers.map((c:{id:string;name:string}) => ({id:c.id,name:c.name,phone:"",gdprConsent:false})) : customers,
         vehicles,
         appointments,
-        todayAppointments,
+        todayAppointments: todayAppointments.map((a: {id:string}) => a.id),
         workOrders,
         invoices,
         parts,
@@ -107,5 +118,5 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
 
 }
 export async function findInvoice(id:string){return getDb().invoice.findUnique({where:{id},include:{customer:true,workOrder:{include:{vehicle:true}},items:true}});}
-export async function findInspection(id:string){return getDb().inspection.findUnique({where:{id},include:{package:true,vehicle:{include:{customer:true}},items:true}});}
+export async function findInspection(id:string){return getDb().inspection.findUnique({where:{id},include:{package:true,items:true}});}
 export async function getCompanySettings(){return (await getDb().companySettings.findFirst()) ?? {companyName:"F.E.K Autopflege",address:"Birkenstraße 5, 71573 Allmersbach im Tal",phone:"0151 68809303",email:"f.e.k-autopflege@outlook.de",taxNumber:"",vatRate:19};}

@@ -645,3 +645,28 @@ html{scroll-behavior:smooth}
     max-height: min(42dvh, 22rem);
   }
 }
+
+/* Apply the same control and focus treatment to the create and edit forms. */
+.fek-admin .fek-create-dialog fieldset { min-inline-size: 0; }
+.fek-admin .fek-create-dialog button[aria-label="Schließen"] {
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+}
+.fek-admin .fek-create-dialog :is(input,textarea,select):focus-visible,
+.fek-login input:focus-visible { outline: 2px solid #d71920; outline-offset: 2px; }
+.dark :is(.fek-admin,.fek-login) { color-scheme: dark; }
+.dark :is(.fek-admin,.fek-login) .text-steel { color: #b7c3d4; }
+.dark :is(.fek-admin,.fek-login) :is(input,textarea,select)::placeholder { color: #a4b1c2; }
+.dark :is(.fek-admin,.fek-login) select option { color: #eff4fb; background: #182332; }
+.dark :is(.fek-admin .fek-create-dialog,.fek-login) :is(input,textarea,select):focus-visible {
+  outline-color: #ff8290;
+}
+.dark .fek-admin .fek-create-dialog .fek-edit-input:disabled { opacity: .8; }
+@media (prefers-reduced-motion: reduce) {
+  .fek-admin :is(button,input,textarea,select,.fek-action,.fek-board-card) {
+    transition: none !important;
+  }
+  .fek-admin :is(.fek-action,.touch-button):not(:disabled):active { transform: none; }
+}

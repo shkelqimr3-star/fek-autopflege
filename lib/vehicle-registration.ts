@@ -15,18 +15,26 @@ export function validCalendarDate(value:string):boolean{
   return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value&&value>="1886-01-01"&&value<=new Date().toISOString().slice(0,10);
 }
 function dateFromGerman(value:string):string|undefined {
- const m=value.match(/^\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)/);
+ const m=value.match(/^\s*(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4})(?!\d)/);
  if(!m)return;
  const date=m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");
  return validCalendarDate(date)?date:undefined;
 }
-function clean(value:string){return value.replace(/^\s*[:=)]+\s*/,"").trim();}
+function clean(value:string){return value.replace(/^\s*[\]:=)]+\s*/,"").trim();}
+// Normalize separators only inside explicit labels, never in the value (especially the FIN).
+function normalizeLabels(line:string) {
+ return line.replace(/(?:^|\s)(?:[[(]\s*)?((?:[DP]\s*[.,·-]\s*[1-4]|2\s*[.,·]\s*[12]|[ABE]|C\s*\.\s*\d(?:\.\d)?))\s*[)\]]\s*[:=]?/gi,
+   (_, code:string) => " " + code.replace(/[,·]/g, ".").replace(/\s/g,"") + ": ")
+   .replace(/(^|\s)([DP]\s*[,·]\s*[1-4]|2\s*[,·]\s*[12])(?=[:\s])/gi,
+     (_, space:string, code:string) => space + code.replace(/[,·]/g,"."))
+   .trim();
+}
 function candidate(key:RegistrationKey,raw:string):string|undefined {
   const v=clean(raw);
   if(!v||v.length>120||/^[([]?(?:C[.]\s*\d|\d{1,2}\.\d{1,2})[)\s:]/i.test(v))return;
   switch(key){
   case "vin": {const compact=v.replace(/\s/g,"").toUpperCase();return /^[A-HJ-NPR-Z0-9]{17}$/.test(compact)?compact:undefined;}
-  case "hsn":return /^\d{4}$/.test(v)?v:undefined;
+  case "hsn":return /^\d{4}$/.test(v.replace(/\s/g,""))?v.replace(/\s/g,""):undefined;
   case "tsn":{const t=v.replace(/\s/g,"").toUpperCase();return /^[A-Z0-9]{3,8}$/.test(t)?t:undefined;}
   case "firstRegistration":return dateFromGerman(v);
   case "powerKw":
@@ -43,12 +51,16 @@ function candidate(key:RegistrationKey,raw:string):string|undefined {
 export function parseSelectedRegistrationField(key:RegistrationKey,text:string):RegistrationFields{
  const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(lines.length!==1)return {};
- const value=candidate(key,lines[0]);
+ const line = normalizeLabels(lines[0]);
+ const label = line.match(new RegExp(codePattern.source,"i"));
+ const raw = label?.index===0 && normalizeCode(label[0])===normalizeCode(codes[key])
+   ? line.slice(label[0].length) : line;
+ const value=candidate(key,raw);
  return value?{[key]:value}:{};
 }
 function normalizeCode(raw:string){return raw.replace(/[^A-Z0-9]/gi,"").toUpperCase().replace(/^P2P4$/,"P2");}
 export function parseRegistrationText(text:string):RegistrationFields {
-  const lines=text.replace(/\r/g,"").split("\n").map(line=>line.trim()).filter(Boolean);
+  const lines=text.replace(/\r/g,"").split("\n").map(normalizeLabels).filter(Boolean);
   const fields:RegistrationFields={};
   const conflicts=new Set<RegistrationKey>();
   for(let i=0;i<lines.length;i++){
@@ -80,7 +92,7 @@ const allCellCode=/^(?:[A-Z](?:[.\s-]*\d{1,2}){0,3}|\d{1,2}(?:[.\s-]*\d{1,2}){0,
 function marker(raw:string):{key?:RegistrationKey;boundary:boolean}{
  const trimmed=raw.trim(), s=trimmed.replace(/^[\[(]+|[\]):]+$/g,"").trim();
  const norm=normalizeCode(s);
- const key=(Object.keys(codes) as RegistrationKey[]).find(k=>normalizeCode(codes[k])===norm);
+ const key=/^\d+$/.test(s) ? undefined : (Object.keys(codes) as RegistrationKey[]).find(k=>normalizeCode(codes[k])===norm);
  // Bare integers are values, not field labels, unless enclosed in brackets.
  const boundary=!!key||(/^[([]/.test(trimmed)&&allCellCode.test(s))||/^[A-Z][.-]\d(?:[.-]\d)*$/i.test(s)||/^\d{1,2}\.\d{1,2}$/.test(s);
  return {key,boundary};
@@ -104,8 +116,15 @@ export function parseRegistrationLayout(words:RegistrationWord[]):RegistrationFi
    let mark=marker(ws[i].text),end=i;
    // OCR often separates punctuation and the digits of a printed label.
    if(!mark.boundary&&i+1<ws.length&&ws[i+1].bbox.x0-ws[i].bbox.x1<=row.height*0.75){
-    const joined=marker(ws[i].text+ws[i+1].text);
-    if(joined.boundary){mark=joined;end=i+1;}
+    const pair = ws[i].text + ws[i+1].text;
+    if (i+2 < ws.length && /[.,·-]$/.test(pair) && ws[i+2].bbox.x0-ws[i+1].bbox.x1<=row.height*0.75) {
+      const joined = marker(pair + ws[i+2].text);
+      if (joined.boundary) {mark=joined;end=i+2;}
+    }
+    if (!mark.boundary) {
+      const joined=marker(pair);
+      if(joined.boundary){mark=joined;end=i+1;}
+    }
    }
    if(mark.boundary){
     // A, B and E can also be letters in a plate or model. Only treat bare

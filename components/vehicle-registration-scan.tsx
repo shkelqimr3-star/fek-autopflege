@@ -11,19 +11,28 @@ async function preparePhoto(file:File,rotation=0,crop?:CropRect,enhance=false):P
     const img=new Image();
     await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(Error("Bild konnte nicht geöffnet werden."));img.src=url;});
     if(!img.naturalWidth||!img.naturalHeight)throw Error("Bild ist ungültig.");
-    // First keep more detail than the old 2400px full-photo limit. Bound memory.
-    const scale=Math.min(1,3600/Math.max(img.naturalWidth,img.naturalHeight));
-    const width=Math.max(1,Math.round(img.naturalWidth*scale)),height=Math.max(1,Math.round(img.naturalHeight*scale));
-    const base=document.createElement("canvas");base.width=rotation%180?height:width;base.height=rotation%180?width:height;
-    const ctx=base.getContext("2d");if(!ctx)throw Error("Bildverarbeitung wird nicht unterstützt.");
-    ctx.fillStyle="#fff";ctx.fillRect(0,0,base.width,base.height);ctx.translate(base.width/2,base.height/2);ctx.rotate(rotation*Math.PI/180);ctx.drawImage(img,-width/2,-height/2,width,height);
+    const width=rotation%180?img.naturalHeight:img.naturalWidth;
+    const height=rotation%180?img.naturalWidth:img.naturalHeight;
+    // Draw the selected area straight from the original, including rotated phone photos.
+    // Avoid an intermediate full-frame canvas and keep small print at source resolution.
+    const draw=(ctx:CanvasRenderingContext2D, area:CropRect)=>{
+      const {width:w,height:h}=ctx.canvas;
+      ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h);
+      ctx.save();
+      ctx.scale(w/(width*area.w),h/(height*area.h));
+      ctx.translate(width*(0.5-area.x),height*(0.5-area.y));
+      ctx.rotate(rotation*Math.PI/180);
+      ctx.imageSmoothingQuality="high";
+      ctx.drawImage(img,-img.naturalWidth/2,-img.naturalHeight/2);
+      ctx.restore();
+    };
     let rect=crop??{x:0,y:0,w:1,h:1};
     if(enhance&&!crop){
-      // A light paper/card against a dark background: estimate robust bounding
-      // rectangle, but never crop unless there is a large central bright area.
-      const sample=document.createElement("canvas");sample.width=180;sample.height=Math.max(1,Math.round(180*base.height/base.width));
+      const sample=document.createElement("canvas");
+      sample.width=180;sample.height=Math.min(512,Math.max(1,Math.round(180*height/width)));
       const sc=sample.getContext("2d");if(sc){
-        sc.drawImage(base,0,0,sample.width,sample.height);const data=sc.getImageData(0,0,sample.width,sample.height).data;
+        draw(sc,rect);
+        const data=sc.getImageData(0,0,sample.width,sample.height).data;
         const xCounts=new Array<number>(sample.width).fill(0),yCounts=new Array<number>(sample.height).fill(0);
         for(let y=0;y<sample.height;y++)for(let x=0;x<sample.width;x++){const i=4*(y*sample.width+x);if(Math.min(data[i],data[i+1],data[i+2])>115&&(data[i]+data[i+1]+data[i+2])/3>155){xCounts[x]++;yCounts[y]++;}}
         const xs=xCounts.map((v,i)=>v>sample.height*.35?i:-1).filter(i=>i>=0),ys=yCounts.map((v,i)=>v>sample.width*.35?i:-1).filter(i=>i>=0);
@@ -33,11 +42,11 @@ async function preparePhoto(file:File,rotation=0,crop?:CropRect,enhance=false):P
         }
       }
     }
-    const sw=base.width*rect.w,sh=base.height*rect.h;
+    const sw=width*rect.w,sh=height*rect.h;
     const target=enhance?Math.min(3,3000/Math.max(sw,sh)):Math.min(1,2600/Math.max(sw,sh));
     const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(sw*target));canvas.height=Math.max(1,Math.round(sh*target));
     const out=canvas.getContext("2d");if(!out)throw Error("Bildverarbeitung wird nicht unterstützt.");
-    out.imageSmoothingQuality="high";out.drawImage(base,rect.x*base.width,rect.y*base.height,sw,sh,0,0,canvas.width,canvas.height);
+    draw(out,rect);
     if(enhance){
       // Contrast-stretch luminance using percentiles, not hard thresholding.
       const pixels=out.getImageData(0,0,canvas.width,canvas.height),d=pixels.data,hist=new Array<number>(256).fill(0);
@@ -49,8 +58,10 @@ async function preparePhoto(file:File,rotation=0,crop?:CropRect,enhance=false):P
       for(let i=0;i<d.length;i+=4){const g=Math.round(.299*d[i]+.587*d[i+1]+.114*d[i+2]);const v=Math.max(0,Math.min(255,Math.round((g-lo)*255/(hi-lo))));d[i]=d[i+1]=d[i+2]=v;}
       out.putImageData(pixels,0,0);
     }
-    base.width=base.height=1;
-    return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Bild konnte nicht vorbereitet werden.")),"image/png"));
+
+    try {
+      return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Bild konnte nicht vorbereitet werden.")),"image/png"));
+    } finally { canvas.width=canvas.height=1; }
   }finally{URL.revokeObjectURL(url);}
 }
 type OCRWorker={terminate:()=>Promise<unknown>};
@@ -63,7 +74,12 @@ export function VehicleRegistrationScan({onApply}:{onApply:(fields:RegistrationF
   useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview);},[preview]);
   async function openCrop(){
     if(!selectedRef.current)return;
-    try{const img=await preparePhoto(selectedRef.current,rotation);setPreview(URL.createObjectURL(img));setCrop(null);setCropField("all");}catch{setError("Bildausschnitt konnte nicht vorbereitet werden.");}
+    const token=++run.current;
+    try {
+      const img=await preparePhoto(selectedRef.current,rotation);
+      if(token!==run.current)return;
+      setPreview(URL.createObjectURL(img));setCrop(null);setCropField("all");
+    } catch {if(token===run.current)setError("Bildausschnitt konnte nicht vorbereitet werden.");}
   }
   const camera=useRef<HTMLInputElement>(null),file=useRef<HTMLInputElement>(null),run=useRef(0),workerRef=useRef<OCRWorker|null>(null);
   useEffect(()=>()=>{run.current++;void workerRef.current?.terminate().catch(()=>{});},[]);
@@ -78,12 +94,12 @@ export function VehicleRegistrationScan({onApply}:{onApply:(fields:RegistrationF
       const {createWorker,PSM}=await import("tesseract.js");
       if(token!==run.current)return;
       const instance=await createWorker("deu",1,{workerPath:"/ocr/worker.min.js",corePath:"/ocr/core",langPath:"/ocr/lang",workerBlobURL:false,logger:m=>{if(token===run.current)setProgress(m.status==="recognizing text"?"Fahrzeugschein wird gelesen · "+Math.round(m.progress*100)+" %":"Lokale Texterkennung wird vorbereitet …");}});
-      worker=instance;workerRef.current=worker;
+      worker=instance;
       if(token!==run.current)return;
-      await instance.setParameters({tessedit_pageseg_mode:PSM.AUTO});
+      workerRef.current=worker;
       const read=async(mode:typeof PSM.AUTO|typeof PSM.SPARSE_TEXT|typeof PSM.SINGLE_LINE,input=image)=>{
         await instance.setParameters({tessedit_pageseg_mode:mode});
-        const r=await instance.recognize(input,{}, {text:true,blocks:true});
+        const r=await instance.recognize(input,{}, {text:true,blocks:field==="all"});
         const words=(r.data.blocks??[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)));
         return {text:r.data.text,fields:field!=="all"?(r.data.confidence>=55?parseSelectedRegistrationField(field,r.data.text):{}):mergeRegistrationFields(parseRegistrationText(r.data.text),parseRegistrationLayout(words))};
       };
@@ -92,7 +108,8 @@ export function VehicleRegistrationScan({onApply}:{onApply:(fields:RegistrationF
       let text=first.text,recognized=first.fields;
       if(field==="all"&&Object.keys(recognized).length<Object.keys(registrationLabels).length){
         setProgress("Dokumentfelder werden erneut gesucht …");
-        try{const improved=await preparePhoto(selected,angle,region,true);
+        try{const improved=region ? image : await preparePhoto(selected,angle,region,true);
+        if(token!==run.current)return;
         const second=await read(PSM.SPARSE_TEXT,improved);
         if(token!==run.current)return;
         recognized=mergeRegistrationFields(first.fields,second.fields);

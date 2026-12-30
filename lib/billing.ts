@@ -46,28 +46,48 @@ export function parseDocumentDate(value:unknown,label:string):string|undefined{
 export const isInvoice=(i:Invoice)=>i.type==="Rechnung";
 export const isPaid=(i:Invoice)=>isInvoice(i)&&i.status==="BEZAHLT";
 export const isPartial=(i:Invoice)=>isInvoice(i)&&["TEILZAHLUNG","TEILWEISE_BEZAHLT"].includes(i.status);
+const cents = (value:number) => Math.round(value * 100);
 export function invoiceAmounts(i:Pick<Invoice,"laborCost"|"partsCost"|"discount"|"total">){
- const net=Math.round((i.laborCost+i.partsCost-i.discount)*100)/100;
- return {net,tax:Math.round((i.total-net)*100)/100,gross:i.total};
+ const net = cents(i.laborCost) + cents(i.partsCost) - cents(i.discount);
+ const gross = cents(i.total);
+ return {net:net/100,tax:(gross-net)/100,gross:gross/100};
 }
 export function summarizeDocuments(invoices:Invoice[]){
- const bills=invoices.filter(isInvoice),quotes=invoices.filter(i=>i.type==="Angebot");
- const paid=bills.filter(isPaid),open=bills.filter(i=>!isPaid(i));
- const sum=(list:Invoice[])=>Math.round(list.reduce((n,i)=>n+i.total,0)*100)/100;
- return {bills:bills.length,quotes:quotes.length,quoteValue:sum(quotes),gross:sum(bills),net:Math.round(bills.reduce((n,i)=>n+invoiceAmounts(i).net,0)*100)/100,tax:Math.round(bills.reduce((n,i)=>n+invoiceAmounts(i).tax,0)*100)/100,paid:sum(paid),open:sum(open),openCount:open.length,partialCount:bills.filter(isPartial).length};
+ let bills=0, quotes=0, quoteValue=0, gross=0, net=0, paid=0, openCount=0, partialCount=0;
+ for (const invoice of invoices) {
+   if (invoice.type === "Angebot") {
+     quotes++;
+     quoteValue += cents(invoice.total);
+   }
+   if (!isInvoice(invoice)) continue;
+   bills++;
+   gross += cents(invoice.total);
+   net += cents(invoice.laborCost) + cents(invoice.partsCost) - cents(invoice.discount);
+   if (isPaid(invoice)) paid += cents(invoice.total);
+   else openCount++;
+   if (isPartial(invoice)) partialCount++;
+ }
+ return {bills, quotes, quoteValue:quoteValue/100, gross:gross/100, net:net/100, tax:(gross-net)/100,
+   paid:paid/100, open:(gross-paid)/100, openCount, partialCount};
 }
+const monthFormat = new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit"});
+const monthLabel = new Intl.DateTimeFormat("de-DE",{month:"short",year:"2-digit",timeZone:"Europe/Berlin"});
 export function berlinMonth(value:Date|string){
  const date=new Date(value);if(!Number.isFinite(date.getTime()))return "";
- const fields=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit"}).formatToParts(date);
+ const fields=monthFormat.formatToParts(date);
  return fields.find(x=>x.type==="year")!.value+"-"+fields.find(x=>x.type==="month")!.value;
 }
 export function monthlyDocuments(invoices:Invoice[],months:number,now=new Date()){
  const [year,month]=berlinMonth(now).split("-").map(Number);
- return Array.from({length:months},(_,i)=>{
- const d=new Date(Date.UTC(year,month-months+i,1,12));
- const key=berlinMonth(d);
- return {key,label:d.toLocaleDateString("de-DE",{month:"short",year:"2-digit",timeZone:"Europe/Berlin"}),...summarizeDocuments(invoices.filter(v=>berlinMonth(v.issuedAt)===key))};
+ const buckets=new Map<string,Invoice[]>();
+ const period=Array.from({length:months},(_,i)=>{
+   const d=new Date(Date.UTC(year,month-months+i,1,12));
+   const key=berlinMonth(d);
+   buckets.set(key,[]);
+   return {key,label:monthLabel.format(d)};
  });
+ for (const invoice of invoices) buckets.get(berlinMonth(invoice.issuedAt))?.push(invoice);
+ return period.map(m=>({...m,...summarizeDocuments(buckets.get(m.key)!)}));
 }
 export function csvCell(value:unknown){
  let s=String(value??"");if(/^[\s\u0000-\u001f]*[=+\-@]/.test(s))s="'"+s;

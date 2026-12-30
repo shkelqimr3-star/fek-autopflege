@@ -13,10 +13,12 @@ export type Customer = {
   vehicles: Vehicle[];
 };
 
+type CustomerRef = Omit<Customer, "vehicles">;
+
 export type Vehicle = {
   id: string;
   customerId: string;
-  customer?: Customer;
+  customer?: CustomerRef;
   brand: string;
   model: string;
   licensePlate: string;
@@ -40,7 +42,7 @@ export type Vehicle = {
 
 export type Appointment = {
   id: string;
-  customer: Customer;
+  customer: CustomerRef;
   vehicle: Vehicle;
   startsAt: string;
   endsAt: string;
@@ -52,7 +54,7 @@ export type Appointment = {
 export type WorkOrder = {
   id: string;
   number: string;
-  customer: Customer;
+  customer: CustomerRef;
   vehicle: Vehicle;
   customerComplaint: string;
   diagnosis?: string | null;
@@ -71,7 +73,7 @@ export type WorkOrder = {
 export type Invoice = {
   id: string;
   number: string;
-  customer: Customer;
+  customer: CustomerRef;
   type: string;
   laborCost: number;
   partsCost: number;
@@ -86,7 +88,7 @@ export type Invoice = {
 
 export type Reminder = {
   id: string;
-  vehicle?: Vehicle & { customer: Customer };
+  vehicle?: Vehicle & { customer: CustomerRef };
   type: string;
   dueAt: string;
   message: string;
@@ -98,7 +100,7 @@ export type Inspection = {
   reportNumber: string;
   createdAt?: string;
   package: { id: string; name: string; description: string; basePrice: number; checklist: string };
-  vehicle: Vehicle & { customer: Customer };
+  vehicle: Vehicle & { customer: CustomerRef };
   notes?: string | null;
   recommendation?: string | null;
   estimatedCost: number;

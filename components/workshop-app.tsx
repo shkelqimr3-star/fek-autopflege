@@ -35,7 +35,7 @@ import { BillingWorkspace, InvoiceDialog } from "@/components/billing-workspace"
 import type {DocumentKind} from "@/lib/billing";
 import { WorkshopAdminAlerts } from "@/components/workshop-admin-alerts";
 import { reminderTiming } from "@/lib/availability";
-import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED, isQuoteStatus, type OnlineRequestAction } from "@/lib/online-request";
+import { QUOTE_PENDING, isQuoteStatus, type OnlineRequestAction } from "@/lib/online-request";
 import { BookingPhotoArchive } from "@/components/booking-photo-archive";
 import { PwaInstallPanel } from "@/components/pwa-install";
 import { PasswordChange } from "@/components/password-change";
@@ -46,12 +46,12 @@ import { VehicleRegistrationScan } from "@/components/vehicle-registration-scan"
 import { applyRegistrationToForm } from "@/lib/vehicle-registration";
 import { RecordEditor, type EditorField } from "@/components/record-editor";
 import { validGtin } from "@/lib/part-catalogue";
-import type { Part } from "@/components/inventory";
 import { currency, formatDate, formatTime, number, whatsappLink, displayPlate } from "@/lib/format";
 import dynamic from "next/dynamic";
+import { expandWorkshop } from "@/lib/workshop-rows";
 import { sameRequests } from "@/lib/booking-live";
 import { createQuickSearch, type SearchHit } from "@/lib/quick-search";
-import type { Customer, Vehicle, Appointment, WorkOrder, Invoice, Reminder, Inspection, InspectionPackage, StaffUser, BookingRequest, CompanySettings, UserRole, CreateKind, AppData } from "@/lib/workshop-types";
+import type { Customer, Vehicle, Appointment, WorkOrder, Reminder, Inspection, InspectionPackage, StaffUser, BookingRequest, CompanySettings, UserRole, CreateKind, AppData } from "@/lib/workshop-types";
 export type { AppData } from "@/lib/workshop-types";
 
 function ModuleLoading({error, retry}: {error?: Error | null; retry?: () => void}) {
@@ -174,7 +174,12 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [navigationVersion,setNavigationVersion]=useState(0);
   const [createDefaults,setCreateDefaults]=useState<CreateContext>({});
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
-  const openCreate=(kind:CreateKind,defaults:CreateContext={})=>{setCreateDefaults(defaults);setCreateKind(kind);};
+  const creation = useRef<{key:string; busy:boolean; epoch:number} | null>(null);
+  const openCreate = (kind:CreateKind, defaults:CreateContext={}) => {
+    creation.current = {key:crypto.randomUUID(), busy:false, epoch:sessionEpoch.current};
+    setCreateDefaults(defaults);
+    setCreateKind(kind);
+  };
   const orderStatuses = useMemo(() =>
     Object.fromEntries(appData.workOrders.map(order => [order.id, order.status])), [appData.workOrders]);
   const [orderFileId,setOrderFileId]=useState<string|null>(null);
@@ -228,6 +233,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const currentRefresh = useRef<AbortController | null>(null);
   const clearPrivateData = () => {
     sessionEpoch.current++;
+    creation.current = null;
     currentRefresh.current?.abort();
     lastFullRefresh.current = 0;
     setAppData(data);
@@ -268,11 +274,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
     currentRefresh.current = controller;
     const {signal} = controller;
     try {
-      const response = await fetch("/api/data", {cache:"no-store", signal});
+      const response = await fetch("/api/data", {cache:"no-store", signal, headers:{"X-Workshop-Format":"rows-v1"}});
       if (signal.aborted) return;
       if (response.status === 401) return expireSession();
       if (!response.ok) throw Error();
-      const nextData = (await response.json()) as AppData;
+      const nextData = expandWorkshop(await response.json());
       if (signal.aborted) return;
       if (!Array.isArray(nextData?.workOrders)) throw Error();
       lastFullRefresh.current = Date.now();
@@ -335,18 +341,31 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:displayPlate(v.licensePlate),fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate.startsWith("ANFRAGE-")?"":v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"hsn",label:"HSN (2.1)",value:v.hsn},{name:"tsn",label:"TSN / Code (2.2)",value:v.tsn},{name:"typeVariant",label:"Typ / Variante (D.2)",value:v.typeVariant},{name:"firstRegistration",label:"Erstzulassung (B)",value:v.firstRegistration,type:"date"},{name:"powerKw",label:"Leistung (kW)",value:v.powerKw,type:"number"},{name:"displacementCc",label:"Hubraum (cm³)",value:v.displacementCc,type:"number"},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
   const openOrder = (o:WorkOrder) => setEditor({kind:"order",id:o.id,title:"Auftrag bearbeiten",subtitle:o.number+" · "+displayPlate(o.vehicle.licensePlate),fields:[{name:"customerComplaint",label:"Kundenwunsch / Auftrag",value:o.customerComplaint,type:"textarea",required:true},{name:"diagnosis",label:"Diagnose",value:o.diagnosis,type:"textarea"},{name:"workPerformed",label:"Durchgeführte Arbeiten",value:o.workPerformed,type:"textarea"},{name:"laborHours",label:"Arbeitszeit (Stunden)",value:o.laborHours,type:"number",required:true},{name:"mechanicNotes",label:"Interne Notizen",value:o.mechanicNotes,type:"textarea"}]});
   const addRecord = async (kind: CreateKind, values: Record<string, string>) => {
+    const pending = creation.current;
+    if (!pending || pending.busy) return;
+    pending.busy = true;
     setError("");
-    const response = await fetch("/api/records", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind, values })
-    });
-    if (!response.ok) {
-      const result = await response.json().catch(() => ({ error: "Speichern fehlgeschlagen." }));
-      throw new Error(result.error || "Speichern fehlgeschlagen.");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch("/api/records", {
+        method:"POST", signal:controller.signal,
+        headers:{"Content-Type":"application/json", "Idempotency-Key":pending.key},
+        body: JSON.stringify({kind, values})
+      }).catch(() => null);
+      const result = await response?.json().catch(() => null);
+      if (pending.epoch !== sessionEpoch.current || pending !== creation.current) return;
+      if (!response || !result || response.status >= 500) {
+        throw new Error("Speicherung nicht bestätigt. Bitte unverändert erneut versuchen oder zuerst den Bestand prüfen.");
+      }
+      if (!response.ok || result.ok !== true) throw new Error(result.error || "Speichern fehlgeschlagen.");
+      creation.current = null;
+      setCreateKind(null);
+      await refreshData();
+    } finally {
+      window.clearTimeout(timeout);
+      pending.busy = false;
     }
-    await refreshData();
-    setCreateKind(null);
   };
 
   const saveSettings = async (values: Record<string, string>) => {
@@ -355,10 +374,10 @@ export function WorkshopApp({ data }: { data: AppData }) {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(values)
-    });
-    if (!response.ok) {
-      const result = await response.json().catch(() => ({ error: "Einstellungen konnten nicht gespeichert werden." }));
-      setError(result.error || "Einstellungen konnten nicht gespeichert werden.");
+    }).catch(() => null);
+    const result = await response?.json().catch(() => null);
+    if (!response?.ok || !result?.settings) {
+      setError(result?.error || "Speicherung der Einstellungen nicht bestätigt. Bitte erneut versuchen.");
       return;
     }
     await refreshData();
@@ -395,7 +414,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
     finally{bookingMutationCount.current--;}
   };
 
-  const lowerQuery = query.toLowerCase();
+  const lowerQuery = query.trim().toLowerCase();
   const filteredCustomers = !lowerQuery || (active !== "customers" && active !== "communication") ? customers : customers.filter((customer) =>
     [customer.name, customer.phone, customer.email, customer.address, ...customer.vehicles.map((vehicle) => vehicle.licensePlate)]
       .filter(Boolean)
@@ -939,12 +958,13 @@ function CreateDialog({
   const [busy,setBusy]=useState(false);
   const formRef=useRef<HTMLFormElement>(null);
   const [formError,setFormError]=useState("");
+  const submitting = useRef(false);
   const [customerId,setCustomerId]=useState(defaults.customerId||"");
   const [vehicleId,setVehicleId]=useState(defaults.vehicleId||"");
   const needsCustomer=["vehicle","appointment","order","invoice"].includes(kind);
   const needsVehicle=["appointment","order","reminder"].includes(kind);
   const vehicleOptions=data.vehicles.filter(v=>!needsCustomer||v.customerId===customerId);
-  const inputClass="mt-1 min-h-[48px] w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white";
+  const inputClass="fek-edit-input mt-1 w-full";
   const config: Record<CreateKind, { title: string; fields: { name: string; label: string; type?: string }[] }> = {
     customer: {
       title: "Neuen Kunden anlegen",
@@ -1050,21 +1070,21 @@ function CreateDialog({
       <form
         ref={formRef} className="fek-create-dialog animated-enter premium-card max-h-[90vh] w-full max-w-2xl overflow-auto rounded-md p-5" role="dialog" aria-modal="true" aria-label={current.title}
         onSubmit={async(event) => {
-          event.preventDefault(); if(busy)return;
+          event.preventDefault(); if(submitting.current)return;
           const values=Object.fromEntries(new FormData(event.currentTarget)) as Record<string,string>;
           if(kind==="appointment" && values.endsAt && values.endsAt<=values.startsAt){setFormError("Das Ende muss nach dem Beginn liegen.");return;}
           for (const key of ["startsAt","endsAt"]) if(values[key]) values[key]=new Date(values[key]).toISOString();
-          setBusy(true);setFormError("");
-          try{await onSubmit(values);}catch(e){setFormError(e instanceof Error?e.message:"Speichern fehlgeschlagen.");}finally{setBusy(false);}
+          submitting.current=true;setBusy(true);setFormError("");
+          try{await onSubmit(values);}catch(e){setFormError(e instanceof Error?e.message:"Speichern fehlgeschlagen.");}finally{submitting.current=false;setBusy(false);}
         }}
       >
-        <div className="card-body">
+        <fieldset className="card-body min-w-0" disabled={busy}>
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
               <div className="text-xs font-black uppercase tracking-[0.16em] text-signal">Echte Dateneingabe</div>
               <h2 className="mt-1 text-2xl font-black tracking-tight">{current.title}</h2>
             </div>
-            <button type="button" disabled={busy} onClick={onClose} className="rounded-md border border-slate-200 p-2 dark:border-white/10">
+            <button type="button" disabled={busy} onClick={onClose} aria-label="Schließen" className="rounded-md border border-slate-200 p-2 dark:border-white/10">
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -1083,14 +1103,14 @@ function CreateDialog({
             {formError&&<p role="alert" className="text-sm font-bold text-red-600 dark:text-red-300 sm:col-span-2">{formError}</p>}
           </div>
           <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <button type="button" disabled={busy} onClick={onClose} className="touch-button rounded-md border border-slate-200 px-5 py-3 text-sm font-black dark:border-white/10">
+            <button type="button" disabled={busy} onClick={onClose} className="fek-action secondary">
               Abbrechen
             </button>
-            <button disabled={busy} className="touch-button rounded-md bg-ink px-5 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">
+            <button disabled={busy} className="fek-action primary">
               {busy?"Wird gespeichert…":"Speichern"}
             </button>
           </div>
-        </div>
+        </fieldset>
       </form>
     </div>
   );
@@ -1482,7 +1502,9 @@ function Communication({ customers, onCreate }: { customers: Customer[]; onCreat
   );
 }
 
-function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave: (values: Record<string, string>) => void }) {
+function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave: (values: Record<string, string>) => Promise<void> }) {
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
   const exports = [
     { label: "Kunden als CSV exportieren", href: "/api/export/csv/customers" },
     { label: "Fahrzeuge als CSV exportieren", href: "/api/export/csv/vehicles" },
@@ -1494,9 +1516,13 @@ function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave
       <Panel title="Company Profile" action="Onboarding">
         <form
           className="grid gap-3 sm:grid-cols-2"
-          onSubmit={(event) => {
+          onSubmit={async event => {
             event.preventDefault();
-            onSave(Object.fromEntries(new FormData(event.currentTarget).entries()) as Record<string, string>);
+            if (saving.current) return;
+            saving.current = true;
+            setBusy(true);
+            try { await onSave(Object.fromEntries(new FormData(event.currentTarget).entries()) as Record<string, string>); }
+            finally { saving.current = false; setBusy(false); }
           }}
         >
           <FieldInput name="companyName" label="Firmenname" defaultValue={settings.companyName} />
@@ -1517,8 +1543,8 @@ function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave
             <input name="weekendAvailability" type="checkbox" defaultChecked={settings.weekendAvailability} className="h-5 w-5" />
             Wochenendtermine
           </label>
-          <button className="touch-button rounded-md bg-ink px-5 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink sm:col-span-2">
-            Einstellungen speichern
+          <button className="fek-action primary sm:col-span-2" disabled={busy}>
+            {busy ? "Wird gespeichert…" : "Einstellungen speichern"}
           </button>
         </form>
       </Panel>
@@ -1908,54 +1934,10 @@ function Row({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Info({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2 last:border-0 last:pb-0 dark:border-white/10">
-      <dt className="text-steel">{label}</dt>
-      <dd className={clsx("text-right", strong ? "font-black" : "font-semibold")}>{value}</dd>
-    </div>
-  );
-}
-
-function TextBlock({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <div className="font-bold text-steel">{label}</div>
-      <p className="mt-1">{value}</p>
-    </div>
-  );
-}
-
 function Badge({ value, label }: { value: string; label?: string }) {
   return (
     <span className={clsx("w-fit rounded-md px-2 py-1 text-xs font-black shadow-sm ring-1 ring-black/5 dark:ring-white/10", badgeTone[value] || "bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200")}>
       {label || statusLabel[value] || value}
     </span>
-  );
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="premium-card rounded-md p-4">
-      <div className="card-body">
-        <div className="text-sm font-semibold text-steel">{label}</div>
-        <div className="mt-2 text-xl font-black">{value}</div>
-      </div>
-    </div>
-  );
-}
-
-function SlotGroup({ title, slots }: { title: string; slots: string[] }) {
-  return (
-    <div>
-      <h3 className="mb-2 text-sm font-black">{title}</h3>
-      <div className="grid grid-cols-3 gap-2">
-        {slots.map((slot) => (
-          <button key={slot} className="rounded-md border border-slate-200 bg-white/70 px-2 py-2 text-sm font-bold shadow-sm transition hover:-translate-y-0.5 hover:border-signal hover:text-signal dark:border-white/10 dark:bg-white/5">
-            {slot}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }

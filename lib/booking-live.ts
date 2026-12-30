@@ -16,3 +16,9 @@ export function sameRequests(a: readonly BookingRequest[], b: readonly BookingRe
     return keys.length === Object.keys(b[i]).length && keys.every(key => row[key] === b[i][key]);
   });
 }
+
+// A changed snapshot returns to the fast interval. Back off when idle or offline.
+export function nextPollDelay(unchanged: number, failures: number) {
+  if (failures) return Math.min(120_000, 15_000 * 2 ** Math.min(failures, 3));
+  return unchanged >= 5 ? 60_000 : unchanged >= 2 ? 30_000 : 15_000;
+}

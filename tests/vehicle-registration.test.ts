@@ -33,3 +33,12 @@ test("validates a user-selected single field without guessing",()=>{
  assert.deepEqual(parseSelectedRegistrationField("vin","WVWZZZ1KZ8W12345"),{});
  assert.deepEqual(parseSelectedRegistrationField("hsn","0603\n1234"),{});
 });
+
+test("recognizes bracketed and split field codes without changing VIN characters",()=>{
+  assert.deepEqual(parseRegistrationText("[D.1]AUDI\n(D,3)A3\n(2,1) 05 88\n[P.1]1984\n(B) 12. 03. 2006\n(E) WAUZZZ8PX6A03888I"),
+    {brand:"AUDI",model:"A3",hsn:"0588",displacementCc:"1984",firstRegistration:"2006-03-12"});
+  assert.deepEqual(parseSelectedRegistrationField("hsn","(2.1) 0603"),{hsn:"0603"});
+  assert.deepEqual(parseRegistrationLayout(["D",".","1","AUDI"].map((text,i)=>({
+    text,confidence:90,bbox:{x0:i*14,x1:i*14+12,y0:0,y1:16}
+  }))),{brand:"AUDI"});
+});

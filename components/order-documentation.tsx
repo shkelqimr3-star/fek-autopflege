@@ -1,4 +1,5 @@
 "use client";
+import {compressPhoto} from "@/lib/workshop-photo";
 import {useEffect,useRef,useState,type ChangeEvent,type PointerEvent} from "react";
 import {Camera,CheckCircle2,PenLine,Trash2} from "lucide-react";
 import {ACCEPTANCE_STATEMENT,MAX_PHOTOS_PER_PHASE,MAX_PHOTO_BYTES,type PhotoPhase} from "@/lib/order-documentation";
@@ -9,26 +10,10 @@ type Metadata={
  permissions:{before:boolean;after:boolean;sign:boolean;viewSignature:boolean;viewAfter:boolean};
 };
 const when=(value:string)=>new Intl.DateTimeFormat("de-DE",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/Berlin"}).format(new Date(value));
-async function compressedPhoto(file:File){
- if(file.size>20_000_000)throw Error("Die Datei ist größer als 20 MB.");
- const url=URL.createObjectURL(file);
- try{
-  const image=new Image();image.src=url;await image.decode();
-  if(!image.naturalWidth||!image.naturalHeight)throw Error("Bild konnte nicht geöffnet werden.");
-  let max=1400;
-  const canvas=document.createElement("canvas");
-  for(let tries=0;tries<6;tries++){
-   const scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));
-   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-   const ctx=canvas.getContext("2d");if(!ctx)throw Error("Bildverarbeitung nicht verfügbar.");
-   ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-   const result=canvas.toDataURL("image/jpeg",.78);
-   if(result.length<=Math.floor(MAX_PHOTO_BYTES*4/3))return result;
-   max=Math.floor(max*.75);
-  }
-  throw Error("Bild konnte nicht ausreichend verkleinert werden.");
- }finally{URL.revokeObjectURL(url);}
-}
+const compressedPhoto = (file:File) => compressPhoto(file, {
+  fileBytes:20_000_000, outputBytes:MAX_PHOTO_BYTES,
+  sizes:[1400,1050,787,590,442,331], quality:[.78]
+});
 
 function SignatureCapture({disabled,onChange,resetKey}:{disabled:boolean;onChange:(value:string)=>void;resetKey:number}){
  const ref=useRef<HTMLCanvasElement>(null),drawing=useRef<number|null>(null),last=useRef<{x:number;y:number}|null>(null);
@@ -120,7 +105,7 @@ export function OrderDocumentation({orderId,mode="full",orderStatus}:{orderId:st
   return <section className="rounded-lg border border-slate-200 dark:border-white/10 p-3 grid gap-3 min-w-0">
    <div className="flex items-center justify-between gap-2"><h3 className="font-black flex gap-2 items-center"><Camera size={19} className="text-signal shrink-0"/>{phase==="BEFORE"?"Vorher / Annahme":"Nachher"}</h3><span className="text-xs text-steel">{photos.length}/{MAX_PHOTOS_PER_PHASE}</span></div>
    {photos.length>0?<div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{photos.map(p=><div key={p.id} className="min-w-0 grid gap-1">
-    <a href={endpoint+"&photoId="+encodeURIComponent(p.id)} target="_blank" rel="noreferrer" aria-label="Foto vergrößern"><img src={endpoint+"&photoId="+encodeURIComponent(p.id)} alt={phase==="BEFORE"?"Annahmefoto":"Nachher-Foto"} className="w-full aspect-[4/3] rounded-md object-cover bg-slate-100" loading="lazy"/></a>
+    <a href={endpoint+"&photoId="+encodeURIComponent(p.id)} target="_blank" rel="noreferrer" aria-label="Foto vergrößern"><img decoding="async" src={endpoint+"&photoId="+encodeURIComponent(p.id)} alt={phase==="BEFORE"?"Annahmefoto":"Nachher-Foto"} className="w-full aspect-[4/3] rounded-md object-cover bg-slate-100" loading="lazy"/></a>
     <p className="text-[11px] text-steel break-words">{when(p.createdAt)}</p>
     {editable&&<button type="button" className="fek-action secondary text-xs" disabled={busy} onClick={()=>{if(window.confirm("Dieses Foto aus der Dokumentation entfernen?"))void mutate({action:"removePhoto",photoId:p.id},"Foto entfernt.",false);}}><Trash2 size={14}/> Entfernen</button>}
    </div>)}</div>:<p className="text-sm text-steel">Noch keine Fotos gespeichert.</p>}
@@ -136,7 +121,7 @@ export function OrderDocumentation({orderId,mode="full",orderStatus}:{orderId:st
    <h3 className="font-black flex gap-2 items-center"><PenLine size={18} className="text-signal"/> Annahmenotiz & Kundenbestätigung</h3>
    <label className="fek-form-label">Zustand / vorhandene Schäden / Hinweise<textarea className="fek-edit-input min-h-[100px]" value={notes} onChange={e=>{setNotes(e.target.value);setConfirmed(false);}} maxLength={4000} disabled={busy||!doc.permissions.before} placeholder="Z. B. Kratzer vorne rechts, Schlüssel übergeben…"/></label>
    {doc.permissions.before&&<button disabled={busy} className="fek-action secondary" onClick={()=>void saveNote()}>Notiz speichern</button>}
-   {doc.acceptance?.signedAt?<div className="rounded-lg bg-emerald-50 dark:bg-emerald-950 p-3 grid gap-2"><p className="font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-2"><CheckCircle2 size={19}/> Annahme unterschrieben</p><p className="text-sm">{doc.acceptance.signerName||"Kundenbestätigung"} · {when(doc.acceptance.signedAt)}</p><p className="text-xs">{doc.acceptance.statement||ACCEPTANCE_STATEMENT}</p>{doc.permissions.viewSignature&&<img src={endpoint+"&signature=1"} alt="Gespeicherte Kundenunterschrift" className="max-w-full w-full rounded-md bg-white object-contain"/>}<p className="text-xs text-steel">Annahmenotiz und Vorher-Fotos sind nach der Unterschrift gesperrt.</p></div>:canSign?<div className="rounded-lg border border-slate-200 dark:border-white/10 p-3 grid gap-3">
+   {doc.acceptance?.signedAt?<div className="rounded-lg bg-emerald-50 dark:bg-emerald-950 p-3 grid gap-2"><p className="font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-2"><CheckCircle2 size={19}/> Annahme unterschrieben</p><p className="text-sm">{doc.acceptance.signerName||"Kundenbestätigung"} · {when(doc.acceptance.signedAt)}</p><p className="text-xs">{doc.acceptance.statement||ACCEPTANCE_STATEMENT}</p>{doc.permissions.viewSignature&&<img decoding="async" src={endpoint+"&signature=1"} alt="Gespeicherte Kundenunterschrift" className="max-w-full w-full rounded-md bg-white object-contain"/>}<p className="text-xs text-steel">Annahmenotiz und Vorher-Fotos sind nach der Unterschrift gesperrt.</p></div>:canSign?<div className="rounded-lg border border-slate-200 dark:border-white/10 p-3 grid gap-3">
     <label className="fek-form-label">Name der unterschreibenden Person<input value={name} onChange={e=>{setName(e.target.value);setConfirmed(false);}} disabled={busy} maxLength={160} placeholder="Vor- und Nachname"/></label>
     <p className="text-sm">{ACCEPTANCE_STATEMENT}</p>
     <SignatureCapture disabled={busy} onChange={value=>{setSignature(value);setConfirmed(false);}} resetKey={resetKey}/>
