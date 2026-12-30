@@ -1,11 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ClipboardList, PenLine } from "lucide-react";
 import type { AppData } from "@/lib/workshop-types";
 import { displayPlate, formatDate, formatTime, number } from "@/lib/format";
 import { OrderDocumentation } from "@/components/order-documentation";
 import { workflowLabels } from "@/lib/workshop-workflow";
 type CheckInOrder = { id: string; number: string; vehicleId: string; status: string };
+function validOrder(row: unknown): row is CheckInOrder {
+  if (!row || typeof row !== "object") return false;
+  return ["id", "number", "vehicleId", "status"].every(key =>
+    typeof (row as Record<string, unknown>)[key] === "string");
+}
 export function CheckIn({ data, onRefresh, onOpenOrder, onNewOrder, onNewVehicle }: {
   data: AppData; onRefresh: () => Promise<void>; onOpenOrder?: (id: string) => void;
   onNewOrder?: (customerId: string, vehicleId: string) => void; onNewVehicle?: () => void;
@@ -15,6 +20,7 @@ export function CheckIn({ data, onRefresh, onOpenOrder, onNewOrder, onNewVehicle
   const [orders, setOrders] = useState<CheckInOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded,setLoaded]=useState(false);
+  const pending = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -23,16 +29,33 @@ export function CheckIn({ data, onRefresh, onOpenOrder, onNewOrder, onNewVehicle
   const selected = options.find(o => o.id === orderId) || (options.length === 1 ? options[0] : undefined);
   const appointment = data.appointments.filter(a => a.vehicle.id === vehicle?.id && !["STORNIERT", "ABGESCHLOSSEN"].includes(a.status)).sort((a,b) => Date.parse(a.startsAt)-Date.parse(b.startsAt))[0];
 
-  async function load() {
+  const load = useCallback(async () => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const {signal} = controller;
     try {
-      const response = await fetch("/api/checkin", { cache: "no-store" });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Aufträge konnten nicht geladen werden.");
-      setOrders(result.orders);setLoaded(true);
-    } catch (e) { setLoaded(false);setError(e instanceof Error ? e.message : "Aufträge konnten nicht geladen werden."); }
-    finally { setLoading(false); }
-  }
-  useEffect(() => { void load(); }, [data.workOrders, data.vehicles]);
+      const response = await fetch("/api/checkin", {cache: "no-store", signal});
+      const result = await response.json().catch(() => null);
+      if (signal.aborted) return;
+      if (!response.ok || !Array.isArray(result?.orders) || !result.orders.every(validOrder)) {
+        throw new Error(typeof result?.error === "string" ? result.error : "Aufträge konnten nicht geladen werden.");
+      }
+      setOrders(result.orders);
+      setLoaded(true);
+    } catch (e) {
+      if (signal.aborted) return;
+      setOrders([]);
+      setLoaded(false);
+      setError(e instanceof Error ? e.message : "Aufträge konnten nicht geladen werden.");
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (data.vehicles.length) void load();
+    return () => pending.current?.abort();
+  }, [data.workOrders, data.vehicles, load]);
 
   async function checkIn() {
     if (!selected || selected.status !== "GEPLANT" || busy) return;
@@ -40,8 +63,10 @@ export function CheckIn({ data, onRefresh, onOpenOrder, onNewOrder, onNewVehicle
     try {
       const response = await fetch("/api/checkin", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({orderId:selected.id}) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Check-in fehlgeschlagen.");
-      await load();
+      if (!response.ok || result?.ok !== true) throw new Error(result?.error || "Check-in fehlgeschlagen.");
+      // Reflect the confirmed POST immediately. Refreshing the workspace triggers one GET.
+      setOrders(current => current.map(order =>
+        order.id === selected.id ? {...order, status: "ANGENOMMEN"} : order));
       await onRefresh();
       setNotice("Fahrzeug angenommen. Der Auftragsstatus wurde gespeichert.");
     } catch (e) { setError(e instanceof Error ? e.message : "Check-in fehlgeschlagen."); await load(); }
