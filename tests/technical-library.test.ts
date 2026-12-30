@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {systems,searchTechnicalVehicles,canExportTechnicalSheet,technicalSheet,sourcePortals} from "../lib/technical-library.ts";
+import {systems,searchTechnicalVehicles,canExportTechnicalSheet,technicalSheet,sourcePortals} from "../lib/technical-library";
 const v={id:"v-1",brand:"Audi",model:"A3",vin:"WAUZZZ8PX6A000001",engine:"AXW",year:2005,licensePlate:"AB-CD 123"};
 test("seven original diagram modules with unique component IDs and bounded coordinates",()=>{assert.equal(systems.length,7);assert.equal(new Set(systems.map(s=>s.id)).size,7);for(const s of systems){assert.ok(s.components.length>=4);assert.equal(new Set(s.components.map(p=>p.id)).size,s.components.length);assert.ok(s.components.every(p=>p.x>=0&&p.x<=528&&p.y>=0&&p.y<=420));assert.ok(s.fields.length>=3);assert.ok(s.questions.length>=3);}});
 test("local search finds model, engine and FIN without guessing",()=>{assert.deepEqual(searchTechnicalVehicles([v],"audi a3"),[v]);assert.deepEqual(searchTechnicalVehicles([v],"AXW"),[v]);assert.deepEqual(searchTechnicalVehicles([v],v.vin),[v]);assert.deepEqual(searchTechnicalVehicles([v],"different"),[]);});

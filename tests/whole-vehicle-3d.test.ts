@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {wholeVehicleModels,wholeVehicleBrands,wholeVehicleFamilies,normalizeWholeBrand,localVehicleFamily,searchWholeVehicles,wholeVehicleEmbedUrl} from "../lib/whole-vehicle-3d.ts";
+import {wholeVehicleModels,wholeVehicleBrands,wholeVehicleFamilies,normalizeWholeBrand,localVehicleFamily,searchWholeVehicles,wholeVehicleEmbedUrl} from "../lib/whole-vehicle-3d";
 test("whole vehicle catalogue: all models credited and registered with unique IDs",()=>{
  assert.ok(wholeVehicleModels.length>=30);assert.ok(wholeVehicleBrands.length>=10);
  assert.equal(new Set(wholeVehicleModels.map(m=>m.id)).size,wholeVehicleModels.length);

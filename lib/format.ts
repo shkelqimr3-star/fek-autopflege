@@ -5,19 +5,19 @@ export const currency = new Intl.NumberFormat("de-DE", {
 
 export const number = new Intl.NumberFormat("de-DE");
 
+const dateFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit", month: "2-digit", year: "numeric"
+});
+const timeFormatter = new Intl.DateTimeFormat("de-DE", {
+  hour: "2-digit", minute: "2-digit"
+});
+
 export function formatDate(value: Date | string) {
-  return new Intl.DateTimeFormat("de-DE", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric"
-  }).format(new Date(value));
+  return dateFormatter.format(new Date(value));
 }
 
 export function formatTime(value: Date | string) {
-  return new Intl.DateTimeFormat("de-DE", {
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(new Date(value));
+  return timeFormatter.format(new Date(value));
 }
 
 export function whatsappLink(phone: string, message: string) {

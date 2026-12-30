@@ -3,13 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import { Bell, CalendarDays, ArrowRight, X } from "lucide-react";
 import { newlyPending, pendingRequestIds } from "@/lib/booking-live";
 import type { BookingRequest } from "@/lib/workshop-types";
-type Snapshot={appointments:number;quotes:number;requests:BookingRequest[];overdue:number;upcoming:number};
-type Props={requests:BookingRequest[];onSnapshot:(requests:BookingRequest[],startedAt:number)=>boolean;onRequests:()=>void;onReminders:()=>void};
-export function WorkshopAdminAlerts({requests,onSnapshot,onRequests,onReminders}:Props) {
-  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
+type Counts = {appointments:number;quotes:number;overdue:number;upcoming:number};
+type Snapshot = Counts & {requests:BookingRequest[]};
+type Props={onSessionEnd:()=>void;requests:BookingRequest[];onSnapshot:(requests:BookingRequest[],startedAt:number)=>boolean;onRequests:()=>void;onReminders:()=>void};
+export function WorkshopAdminAlerts({onSessionEnd,requests,onSnapshot,onRequests,onReminders}:Props) {
+  const [snapshot,setSnapshot]=useState<Counts|null>(null);
   const [stale,setStale]=useState(false);
   const [unread,setUnread]=useState<string[]>([]);
-  const last=useRef(pendingRequestIds(requests));
+  const [initialIds] = useState(() => pendingRequestIds(requests));
+  const last = useRef(initialIds);
+  const endSession = useRef(onSessionEnd);
+  endSession.current = onSessionEnd;
   const applySnapshot=useRef(onSnapshot);
   applySnapshot.current=onSnapshot;
   useEffect(()=>{
@@ -20,6 +24,11 @@ export function WorkshopAdminAlerts({requests,onSnapshot,onRequests,onReminders}
       const startedAt=Date.now();
       try{
         const r=await fetch("/api/booking/notifications",{cache:"no-store",credentials:"same-origin",signal:controller.signal});
+        if (controller.signal.aborted) return;
+        if (r.status === 401 || r.status === 403) {
+          endSession.current();
+          return;
+        }
         if(!r.ok)throw Error();
         const next:Snapshot=await r.json();
         if(controller.signal.aborted)return;
@@ -28,8 +37,14 @@ export function WorkshopAdminAlerts({requests,onSnapshot,onRequests,onReminders}
         const ids=pendingRequestIds(next.requests);
         const added=newlyPending(last.current,ids);
         last.current=ids;
-        setUnread(current=>Array.from(new Set<string>([...current.filter(id=>ids.has(id)),...added])));
-        setSnapshot(next);setStale(false);
+        setUnread(current => {
+          if (!added.length && current.every(id => ids.has(id))) return current;
+          return Array.from(new Set([...current.filter(id => ids.has(id)), ...added]));
+        });
+        const {appointments, quotes, overdue, upcoming} = next;
+        setSnapshot(prev => prev && prev.appointments === appointments && prev.quotes === quotes &&
+          prev.overdue === overdue && prev.upcoming === upcoming ? prev : {appointments, quotes, overdue, upcoming});
+        setStale(false);
       }catch{if(!controller.signal.aborted)setStale(true);}
       finally{busy=false;}
     };

@@ -20,7 +20,6 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
       customers,
       vehicles,
       appointments,
-      todayAppointments,
       workOrders,
       invoices,
       parts,
@@ -31,13 +30,11 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
       bookingRequests,
       staff,
       settings,
-      completedToday,
-      monthlyPaidInvoices
+      completedToday
     ] = await Promise.all([
       prisma.customer.findMany({ include: { vehicles: true }, orderBy: { name: "asc" } }),
       prisma.vehicle.findMany({ include: { customer: true, reminders: true }, orderBy: { licensePlate: "asc" } }),
       prisma.appointment.findMany({ include: { customer: true, vehicle: true }, orderBy: { startsAt: "asc" } }),
-      prisma.appointment.findMany({ where: { startsAt: { gte: todayStart, lt: todayEnd } }, include: { customer: true, vehicle: true }, orderBy: { startsAt: "asc" } }),
       reception ? Promise.resolve([]) : prisma.workOrder.findMany({ select: {...workOrderFields,customer:true,vehicle:true,parts:true,invoice:{select:{id:true}}}, orderBy: { createdAt: "desc" } }),
       mechanic ? Promise.resolve([]) : prisma.invoice.findMany({ select: {...invoiceFields,customer:true,items:true,workOrder:{select:workOrderFields}}, orderBy: { issuedAt: "desc" } }),
       reception ? Promise.resolve([]) : prisma.part.findMany({ orderBy: { name: "asc" }, ...(mechanic?{select:{id:true,name:true,sku:true,ean:true,oeNumber:true,manufacturerNumber:true,manufacturer:true,quantity:true,sellingPrice:true,lowStockAt:true}}:{}) }),
@@ -45,14 +42,19 @@ export async function loadAppData(role: SessionUser["role"]): Promise<AppData> {
       prisma.maintenancePlan.findMany({orderBy:[{active:"desc"},{category:"asc"}],select:{id:true,vehicleId:true,category:true,dueDate:true,dueMileage:true,intervalMonths:true,intervalKm:true,active:true,lastServiceDate:true,lastServiceMileage:true,version:true}}),
       reception ? Promise.resolve([]) : prisma.inspection.findMany({ select: {id:true,packageId:true,vehicleId:true,reportNumber:true,notes:true,recommendation:true,estimatedCost:true,createdAt:true,package:true,vehicle:{include:{customer:true}},items:true}, orderBy: { createdAt: "desc" } }),
       reception ? Promise.resolve([]) : prisma.inspectionPackage.findMany({ orderBy: { basePrice: "asc" } }),
-      admin ? Promise.all([prisma.portalRequest.findMany({ where:{status:{in:["ANGEFRAGT",QUOTE_PENDING]}},select:bookingFields,orderBy:{createdAt:"desc"} }),prisma.portalRequest.findMany({where:{status:{in:["ABGELEHNT","BESTAETIGT","KONVERTIERT"]}},select:bookingFields,orderBy:{createdAt:"desc"},take:3}),prisma.portalRequest.findMany({where:{status:{in:[QUOTE_DONE,QUOTE_REJECTED]}},select:bookingFields,orderBy:{createdAt:"desc"},take:3})]).then(([pending,recent,quotes])=>[...pending,...recent,...quotes]) : Promise.resolve([]),
+      admin ? Promise.all([prisma.portalRequest.findMany({ where:{status:{in:["ANGEFRAGT",QUOTE_PENDING]}},select:bookingFields,orderBy:[{createdAt:"desc"},{id:"desc"}] }),prisma.portalRequest.findMany({where:{status:{in:["ABGELEHNT","BESTAETIGT","KONVERTIERT"]}},select:bookingFields,orderBy:[{createdAt:"desc"},{id:"desc"}],take:3}),prisma.portalRequest.findMany({where:{status:{in:[QUOTE_DONE,QUOTE_REJECTED]}},select:bookingFields,orderBy:[{createdAt:"desc"},{id:"desc"}],take:3})]).then(([pending,recent,quotes])=>[...pending,...recent,...quotes]) : Promise.resolve([]),
       admin ? prisma.staffUser.findMany({ select: { id: true, name: true, email: true, role: true }, orderBy: { role: "asc" } }) : Promise.resolve([]),
       prisma.companySettings.findFirst({select:{id:true,companyName:true,address:true,phone:true,email:true,website:true,taxNumber:true,vatRate:true,invoicePrefix:true,nextInvoiceNumber:true,openingHours:true,weekendAvailability:true,updatedAt:true}}),
       prisma.workOrder.count({ where: { completedAt: { gte: todayStart, lt: todayEnd } } }),
-      admin ? prisma.invoice.findMany({ where: { status: "BEZAHLT", type: "Rechnung", issuedAt: { gte: monthStart, lt: monthEnd } } }) : Promise.resolve([])
     ]);
 
-    const monthlyRevenue = monthlyPaidInvoices.reduce((sum: number, invoice: any) => sum + invoice.total, 0);
+    // Derive both rollups from the same ordered rows already returned to the dashboard.
+    const todayAppointments = appointments.filter(({startsAt}: {startsAt: Date}) =>
+      startsAt >= todayStart && startsAt < todayEnd);
+    const monthlyRevenue = admin ? invoices.reduce((sum: number, invoice: {
+      type: string; status: string; issuedAt: Date; total: number;
+    }) => invoice.type === "Rechnung" && invoice.status === "BEZAHLT" &&
+      invoice.issuedAt >= monthStart && invoice.issuedAt < monthEnd ? sum + invoice.total : sum, 0) : 0;
     const orderSummary = summarizeOrders(workOrders as Pick<WorkOrder,"id"|"status"|"vehicle">[]);
     const workshopVehicles = orderSummary.vehicles.map(vehicle => `${displayPlate(vehicle.licensePlate)} · ${vehicle.brand} ${vehicle.model}`);
 

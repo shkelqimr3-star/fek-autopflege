@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {cadModels,cadModelsFor,photoReferences,cadEmbedUrl,cadCategories,searchCadModels} from "../lib/technical-cad-models.ts";
-import {systems} from "../lib/technical-library.ts";
+import {cadModels,cadModelsFor,photoReferences,cadEmbedUrl,cadCategories,searchCadModels} from "../lib/technical-cad-models";
+import {systems} from "../lib/technical-library";
 test("all seven systems have curated models, unique ids and credits",()=>{
  assert.equal(systems.length,7);
  assert.equal(new Set(cadModels.map(m=>m.id)).size,cadModels.length);

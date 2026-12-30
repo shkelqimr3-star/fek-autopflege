@@ -1,5 +1,4 @@
 "use client";
-
 import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -33,19 +32,13 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { BillingWorkspace, InvoiceDialog } from "@/components/billing-workspace";
-import { TechnicalWorkspace } from "@/components/technical-workspace";
-import { FinancialReports } from "@/components/financial-reports";
 import type {DocumentKind} from "@/lib/billing";
-import { CustomerFiles } from "@/components/customer-files";
 import { WorkshopAdminAlerts } from "@/components/workshop-admin-alerts";
 import { reminderTiming } from "@/lib/availability";
-import { WorkshopCalendar } from "@/components/workshop-calendar";
 import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED, isQuoteStatus, type OnlineRequestAction } from "@/lib/online-request";
 import { BookingPhotoArchive } from "@/components/booking-photo-archive";
-import { CheckIn } from "@/components/check-in";
 import { PwaInstallPanel } from "@/components/pwa-install";
 import { PasswordChange } from "@/components/password-change";
-import { WorkshopOrders } from "@/components/workshop-orders";
 import { localDateTime } from "@/lib/workshop-workflow";
 import { summarizeOrders, summarizeAppointments } from "@/lib/dashboard-metrics";
 import { VehicleVinLookup } from "@/components/vehicle-vin-lookup";
@@ -53,14 +46,29 @@ import { VehicleRegistrationScan } from "@/components/vehicle-registration-scan"
 import { applyRegistrationToForm } from "@/lib/vehicle-registration";
 import { RecordEditor, type EditorField } from "@/components/record-editor";
 import { validGtin } from "@/lib/part-catalogue";
-import { Inventory, type Part } from "@/components/inventory";
-import { MaintenanceOverview } from "@/components/maintenance-workspace";
-import { VehicleFiles } from "@/components/vehicle-files";
+import type { Part } from "@/components/inventory";
 import { currency, formatDate, formatTime, number, whatsappLink, displayPlate } from "@/lib/format";
-import { quickSearch, type SearchHit } from "@/lib/quick-search";
-
+import dynamic from "next/dynamic";
+import { sameRequests } from "@/lib/booking-live";
+import { createQuickSearch, type SearchHit } from "@/lib/quick-search";
 import type { Customer, Vehicle, Appointment, WorkOrder, Invoice, Reminder, Inspection, InspectionPackage, StaffUser, BookingRequest, CompanySettings, UserRole, CreateKind, AppData } from "@/lib/workshop-types";
 export type { AppData } from "@/lib/workshop-types";
+
+function ModuleLoading({error, retry}: {error?: Error | null; retry?: () => void}) {
+  return error
+    ? <button className="fek-action secondary" onClick={retry}>Modul erneut laden</button>
+    : <p role="status" className="p-3 text-sm text-steel">Wird geladen …</p>;
+}
+
+const TechnicalWorkspace = dynamic(() => import("@/components/technical-workspace").then(m => m.TechnicalWorkspace), {loading: ModuleLoading});
+const FinancialReports = dynamic(() => import("@/components/financial-reports").then(m => m.FinancialReports), {loading: ModuleLoading});
+const CustomerFiles = dynamic(() => import("@/components/customer-files").then(m => m.CustomerFiles), {loading: ModuleLoading});
+const WorkshopCalendar = dynamic(() => import("@/components/workshop-calendar").then(m => m.WorkshopCalendar), {loading: ModuleLoading});
+const CheckIn = dynamic(() => import("@/components/check-in").then(m => m.CheckIn), {loading: ModuleLoading});
+const WorkshopOrders = dynamic(() => import("@/components/workshop-orders").then(m => m.WorkshopOrders), {loading: ModuleLoading});
+const Inventory = dynamic(() => import("@/components/inventory").then(m => m.Inventory), {loading: ModuleLoading});
+const MaintenanceOverview = dynamic(() => import("@/components/maintenance-workspace").then(m => m.MaintenanceOverview), {loading: ModuleLoading});
+const VehicleFiles = dynamic(() => import("@/components/vehicle-files").then(m => m.VehicleFiles), {loading: ModuleLoading});
 
 const modules = [
   { id: "dashboard", label: "Dashboard", icon: Gauge },
@@ -167,9 +175,8 @@ export function WorkshopApp({ data }: { data: AppData }) {
   const [createDefaults,setCreateDefaults]=useState<CreateContext>({});
   const [createKind, setCreateKind] = useState<CreateKind | null>(null);
   const openCreate=(kind:CreateKind,defaults:CreateContext={})=>{setCreateDefaults(defaults);setCreateKind(kind);};
-  const [orderStatuses, setOrderStatuses] = useState<Record<string, string>>(
-    Object.fromEntries(appData.workOrders.map((order) => [order.id, order.status]))
-  );
+  const orderStatuses = useMemo(() =>
+    Object.fromEntries(appData.workOrders.map(order => [order.id, order.status])), [appData.workOrders]);
   const [orderFileId,setOrderFileId]=useState<string|null>(null);
   const [loginNotice,setLoginNotice]=useState("");
 
@@ -180,7 +187,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
     setTechnicalVehicleId(null);setVehicleFileId(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setNavigationVersion(v=>v+1);setActive(module); setQuery(""); setMobileNavOpen(false);
     window.scrollTo({top: 0, behavior: "instant"});
   };
-  const searchResults=useMemo(()=>role&&dataReady?quickSearch(appData,query,roleModules[role]):{hits:[],total:0},[appData,query,role,dataReady]);
+  const {customers, vehicles, workOrders, parts} = appData;
+  const search = useMemo(() => role && dataReady
+    ? createQuickSearch({customers, vehicles, workOrders, parts}, roleModules[role])
+    : null, [customers, vehicles, workOrders, parts, role, dataReady]);
+  const searchResults = useMemo(() => search?.(query) ?? {hits: [], total: 0}, [search, query]);
   const openSearchHit=(hit:SearchHit)=>{
     if(!role||!roleModules[role].includes(hit.kind))return;
     navigateTo(hit.kind);
@@ -201,47 +212,111 @@ export function WorkshopApp({ data }: { data: AppData }) {
     window.addEventListener("keydown", escape);
     return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", escape); };
   }, [mobileNavOpen, createKind]);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (desktop.matches) setMobileNavOpen(false); };
+    closeOnDesktop();
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, [mobileNavOpen]);
   const currentModule = visibleModules.find((module) => module.id === active) ?? visibleModules[0] ?? modules[0];
   const updateOrderStatus = async (orderId:string,status:string) => {
     await updateRecord("order",orderId,{status});
   };
 
-  const clearPrivateData=()=>{sessionEpoch.current++;setAppData(data);setOrderStatuses({});setDataReady(false);setEditor(null);setTechnicalVehicleId(null);setVehicleFileId(null);setCreateDefaults({});setCreateKind(null);setOrderFileId(null);setCustomerFileId(null);setPartFileId(null);setQuery("");};
-  const refreshData = async () => {
-    const epoch=sessionEpoch.current;
-    try{
-      const response=await fetch("/api/data",{cache:"no-store"});
-      if(epoch!==sessionEpoch.current)return;
-      if(response.status===401){clearPrivateData();setRole(null);setError("Sitzung abgelaufen. Bitte erneut anmelden.");return;}
-      if(!response.ok)throw Error();
-      const nextData=(await response.json()) as AppData;
-      if(epoch!==sessionEpoch.current)return;
-      lastFullRefresh.current=Date.now();
-      setAppData(nextData);setDataReady(true);
-      setOrderStatuses(Object.fromEntries(nextData.workOrders.map(order=>[order.id,order.status])));
+  const currentRefresh = useRef<AbortController | null>(null);
+  const clearPrivateData = () => {
+    sessionEpoch.current++;
+    currentRefresh.current?.abort();
+    lastFullRefresh.current = 0;
+    setAppData(data);
+    setDataReady(false);
+    setEditor(null);
+    setMobileNavOpen(false);
+    setTechnicalVehicleId(null);
+    setVehicleFileId(null);
+    setCreateDefaults({});
+    setCreateKind(null);
+    setOrderFileId(null);
+    setCustomerFileId(null);
+    setPartFileId(null);
+    setQuery("");
+  };
+  const expireSession = () => {
+    clearPrivateData();
+    setRole(null);
+    setError("Sitzung abgelaufen. Bitte erneut anmelden.");
+  };
+  const logout = async () => {
+    const epoch = sessionEpoch.current;
+    try {
+      const response = await fetch("/api/auth/logout", {method:"POST"});
+      if (!response.ok && response.status !== 401) throw Error();
+      if (epoch !== sessionEpoch.current) return;
+      clearPrivateData();
+      setRole(null);
       setError("");
-    }catch{if(epoch===sessionEpoch.current)setError("Daten konnten nicht geladen werden. Bitte erneut versuchen.");}
+    } catch {
+      if (epoch === sessionEpoch.current) setError("Abmeldung fehlgeschlagen. Bitte erneut versuchen.");
+    }
+  };
+  const refreshData = async () => {
+    // A later refresh may follow a write. Never let an older response replace it.
+    currentRefresh.current?.abort();
+    const controller = new AbortController();
+    currentRefresh.current = controller;
+    const {signal} = controller;
+    try {
+      const response = await fetch("/api/data", {cache:"no-store", signal});
+      if (signal.aborted) return;
+      if (response.status === 401) return expireSession();
+      if (!response.ok) throw Error();
+      const nextData = (await response.json()) as AppData;
+      if (signal.aborted) return;
+      if (!Array.isArray(nextData?.workOrders)) throw Error();
+      lastFullRefresh.current = Date.now();
+      setAppData(nextData);
+      setDataReady(true);
+      setError("");
+    } catch {
+      if (!signal.aborted) setError("Daten konnten nicht geladen werden. Bitte erneut versuchen.");
+    } finally {
+      if (currentRefresh.current === controller) currentRefresh.current = null;
+    }
   };
 
   useEffect(() => {
+    const controller = new AbortController();
+    const {signal} = controller;
     async function checkAuth() {
       try {
-        const [meResponse, statusResponse] = await Promise.all([fetch("/api/auth/me"), fetch("/api/auth/status")]);
-        const me = await meResponse.json();
-        const status = await statusResponse.json();
-        if (me.user?.role) {
-          setRole(dbRoleToUiRole[me.user.role] ?? "Reception");
+        const response = await fetch("/api/auth/me", {signal, cache:"no-store"});
+        if (!response.ok) throw Error();
+        const {user} = await response.json();
+        if (signal.aborted) return;
+        if (user) {
+          const role = dbRoleToUiRole[user.role];
+          if (!Object.hasOwn(dbRoleToUiRole, user.role)) throw Error();
+          setRole(role);
           await refreshData();
+          return;
         }
-        if(!statusResponse.ok || !meResponse.ok)setError("Verbindung zum Server fehlgeschlagen. Bitte erneut versuchen.");
-        setNeedsSetup(statusResponse.ok && !status.hasUsers);
+        const status = await fetch("/api/auth/status", {signal, cache:"no-store"});
+        if (!status.ok) throw Error();
+        const {hasUsers} = await status.json();
+        if (!signal.aborted) setNeedsSetup(hasUsers === false);
       } catch {
-        setError("Verbindung zum Server fehlgeschlagen. Bitte erneut versuchen.");
+        if (!signal.aborted) setError("Verbindung zum Server fehlgeschlagen. Bitte erneut versuchen.");
       } finally {
-        setAuthChecked(true);
+        if (!signal.aborted) setAuthChecked(true);
       }
     }
-    checkAuth();
+    void checkAuth();
+    return () => {
+      controller.abort();
+      currentRefresh.current?.abort();
+    };
   }, []);
 
   const updateRecord = async (kind: CreateKind, id: string, values: Record<string,string>) => {
@@ -321,21 +396,21 @@ export function WorkshopApp({ data }: { data: AppData }) {
   };
 
   const lowerQuery = query.toLowerCase();
-  const filteredCustomers = appData.customers.filter((customer) =>
+  const filteredCustomers = !lowerQuery || (active !== "customers" && active !== "communication") ? customers : customers.filter((customer) =>
     [customer.name, customer.phone, customer.email, customer.address, ...customer.vehicles.map((vehicle) => vehicle.licensePlate)]
       .filter(Boolean)
       .join(" ")
       .toLowerCase()
       .includes(lowerQuery)
   );
-  const filteredVehicles = appData.vehicles.filter((vehicle) =>
+  const filteredVehicles = !lowerQuery || active !== "vehicles" ? vehicles : vehicles.filter((vehicle) =>
     [vehicle.brand, vehicle.model, vehicle.licensePlate, vehicle.vin, vehicle.customer?.name]
       .filter(Boolean)
       .join(" ")
       .toLowerCase()
       .includes(lowerQuery)
   );
-  const filteredOrders = appData.workOrders.filter((order) =>
+  const filteredOrders = !lowerQuery || active !== "orders" ? workOrders : workOrders.filter((order) =>
     [order.number, order.customer.name, order.vehicle.licensePlate, order.customerComplaint, orderStatuses[order.id] ?? order.status]
       .join(" ")
       .toLowerCase()
@@ -384,7 +459,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
     );
   }
 
-  if(!dataReady)return <main className="premium-shell grid min-h-screen place-items-center px-4"><div className="premium-card max-w-md rounded-lg p-6 text-center"><h1 className="text-xl font-black">{error?"Daten vorübergehend nicht verfügbar":"Werkstattdaten werden geladen"}</h1>{error&&<p className="mt-3 text-sm text-steel">{error}</p>}<button className="fek-action mt-4 w-full" onClick={()=>refreshData()}>Erneut versuchen</button><button className="fek-action secondary mt-2 w-full" onClick={async()=>{const r=await fetch("/api/auth/logout",{method:"POST"});if(r.ok){clearPrivateData();setRole(null);}else setError("Abmeldung fehlgeschlagen.");}}>Abmelden</button></div></main>;
+  if(!dataReady)return <main className="premium-shell grid min-h-screen place-items-center px-4"><div className="premium-card max-w-md rounded-lg p-6 text-center"><h1 className="text-xl font-black">{error?"Daten vorübergehend nicht verfügbar":"Werkstattdaten werden geladen"}</h1>{error&&<p className="mt-3 text-sm text-steel">{error}</p>}<button className="fek-action mt-4 w-full" onClick={()=>refreshData()}>Erneut versuchen</button><button className="fek-action secondary mt-2 w-full" onClick={logout}>Abmelden</button></div></main>;
 
   return (
     <main className={clsx(dark && "dark")}>
@@ -422,11 +497,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
               Export
             </button>
             <button
-              onClick={async () => {
-                const response=await fetch("/api/auth/logout", { method: "POST" });
-                if(!response.ok){setError("Abmeldung fehlgeschlagen. Bitte erneut versuchen.");return;}
-                clearPrivateData();setRole(null);
-              }}
+              onClick={logout} aria-label="Abmelden"
               className="hidden rounded-md border border-slate-200 bg-white/70 px-3 py-2 text-sm font-semibold text-graphite shadow-sm transition hover:-translate-y-0.5 hover:border-signal hover:text-signal dark:border-white/10 dark:bg-white/5 dark:text-slate-200 sm:inline-flex"
             >
               <LogOut className="h-4 w-4" />
@@ -491,7 +562,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 <PwaInstallPanel />
                 <div className="mt-4 grid gap-2 border-t border-slate-200 pt-4 dark:border-white/10">
                   <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={exportData}><Download className="h-5 w-5"/> Daten exportieren</button>
-                  <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={async()=>{const response=await fetch("/api/auth/logout",{method:"POST"});if(!response.ok){setError("Abmeldung fehlgeschlagen.");return;}setMobileNavOpen(false);clearPrivateData();setRole(null);}}><LogOut className="h-5 w-5"/> Abmelden</button>
+                  <button className="touch-button flex items-center gap-3 rounded-md px-3 text-sm font-bold" onClick={logout}><LogOut className="h-5 w-5"/> Abmelden</button>
                 </div>
               </div>
             </div>
@@ -528,7 +599,14 @@ export function WorkshopApp({ data }: { data: AppData }) {
               const actions: Record<string,{kind:CreateKind;label:string}>={customers:{kind:"customer",label:"Kunde anlegen"},vehicles:{kind:"vehicle",label:"Fahrzeug anlegen"},calendar:{kind:"appointment",label:"Termin anlegen"},orders:{kind:"order",label:"Auftrag anlegen"},billing:{kind:"invoice",label:"Beleg anlegen"},reminders:{kind:"reminder",label:"Erinnerung anlegen"},inspection:{kind:"inspection",label:"Paket anlegen"},roles:{kind:"staff",label:"Benutzer anlegen"}};
               const a=actions[active];return a&&<div className="mb-4 flex justify-end"><button className="fek-action primary w-full sm:w-auto" onClick={()=>openCreate(a.kind)}>+ {a.label}</button></div>;
             })()}
-            {role==="Admin"&&dataReady&&<WorkshopAdminAlerts requests={appData.bookingRequests} onSnapshot={(requests,startedAt)=>{if(bookingMutationCount.current>0||startedAt<lastFullRefresh.current)return false;setAppData(current=>({...current,bookingRequests:requests}));return true;}} onRequests={()=>{navigateTo("dashboard");void refreshData().then(()=>window.requestAnimationFrame(()=>document.getElementById("online-requests")?.scrollIntoView({block:"start"})));}} onReminders={()=>{navigateTo("reminders");void refreshData();}}/>}
+            {role==="Admin"&&dataReady&&<WorkshopAdminAlerts requests={appData.bookingRequests} onSessionEnd={expireSession}
+              onSnapshot={(requests, startedAt) => {
+                if (bookingMutationCount.current > 0 || startedAt < lastFullRefresh.current) return false;
+                if (!sameRequests(appData.bookingRequests, requests)) {
+                  setAppData(current => ({...current, bookingRequests: requests}));
+                }
+                return true;
+              }} onRequests={()=>{navigateTo("dashboard");void refreshData().then(()=>window.requestAnimationFrame(()=>document.getElementById("online-requests")?.scrollIntoView({block:"start"})));}} onReminders={()=>{navigateTo("reminders");void refreshData();}}/>}
             <div key={active} className="fek-module-content">
             {active === "dashboard" && (
               <Dashboard
@@ -599,23 +677,32 @@ function LoginScreen({
     { role: "Reception", title: "Annahme", focus: "Termine, Check-in, Kunden, Kommunikation", icon: Users }
   ];
 
+  const submitting = useRef(false);
   const submitAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setFormError("");
-    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
-    const response = await fetch(needsSetup ? "/api/auth/setup" : "/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(values)
-    });
-    const result = await response.json().catch(() => ({}));
-    setBusy(false);
-    if (!response.ok) {
-      setFormError(result.error || "Anmeldung fehlgeschlagen.");
-      return;
+    try {
+      const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+      const response = await fetch(needsSetup ? "/api/auth/setup" : "/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values)
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !Object.hasOwn(dbRoleToUiRole, result?.user?.role)) {
+        setFormError(result?.error || "Anmeldung fehlgeschlagen.");
+        return;
+      }
+      await onAuthenticated(dbRoleToUiRole[result.user.role]);
+    } catch {
+      setFormError("Verbindung zum Server fehlgeschlagen. Bitte erneut versuchen.");
+    } finally {
+      submitting.current = false;
+      setBusy(false);
     }
-    onAuthenticated(dbRoleToUiRole[result.user.role] ?? "Reception");
   };
 
   return (
@@ -647,7 +734,7 @@ function LoginScreen({
           </div>
 
           <div className="grid gap-3">
-            <form className="premium-card rounded-md p-5" onSubmit={submitAuth}>
+            <form className="fek-login premium-card rounded-md p-5" onSubmit={submitAuth}>
               <div className="card-body">
                 {notice&&<p role="status" className="mb-3 rounded bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
                 {connectionError&&<p role="alert" className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">{connectionError}</p>}
@@ -1028,8 +1115,8 @@ function Dashboard({
 }) {
   const openInvoices = data.invoices.filter(invoice => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
   const lowStock = data.parts.filter(part => part.quantity <= part.lowStockAt).length;
-  const orders = summarizeOrders(data.workOrders,orderStatuses);
-  const appointments = summarizeAppointments(data.todayAppointments);
+  const orders = useMemo(() => summarizeOrders(data.workOrders,orderStatuses), [data.workOrders,orderStatuses]);
+  const appointments = useMemo(() => summarizeAppointments(data.todayAppointments), [data.todayAppointments]);
   const openReminders=data.reminders.filter(reminder=>!reminder.done);
   const stats = [
     {label:"Heutige Termine", value:appointments.total, icon:CalendarDays, detail:`${appointments.pending.length} offen · ${appointments.completed} erledigt`, target:"calendar" as const},

@@ -27,6 +27,7 @@ export async function mountA3(element, actions, signal) {
   sheet.rel = "stylesheet";
   sheet.href = new URL("./style.css", import.meta.url).href;
   const styled = new Promise((resolve, reject) => {
+    signal.addEventListener("abort", resolve, { once: true });
     sheet.onload = resolve;
     sheet.onerror = reject;
   });
@@ -171,11 +172,14 @@ export async function mountA3(element, actions, signal) {
         return isCore(p.id);
     }
   }
+  const pickable = [];
   function refresh() {
+    pickable.length = 0;
     for (const p of parts) {
       p.node.visible = isolated
         ? p === selected
         : allowed(p) && !hide.has(p.id);
+      if (p.node.visible && !p.context) pickable.push(...p.meshes);
       for (const m of p.meshes)
         m.material =
           p === selected
@@ -194,8 +198,11 @@ export async function mountA3(element, actions, signal) {
       .negate()
       .add(v(...point));
   }
-  function pose() {
-    for (const p of parts) {
+  // Only articulated nodes change during a frame. View and distance changes
+  // still reset every part, including parts hidden in the previous view.
+  const engineParts = [], hingedParts = [];
+  function pose(nodes = parts) {
+    for (const p of nodes) {
       const n = p.node;
       n.quaternion.identity();
       n.position.set(0, 0, 0);
@@ -368,11 +375,11 @@ export async function mountA3(element, actions, signal) {
       for (let key in opened)
         opened[key] = anim.begin[key] * (1 - a) + anim.end[key] * a;
       if (a >= 1) anim = null;
-      pose();
+      pose(hingedParts);
     }
     if (running) {
       turn = (turn + Math.min(70, t - last) * 0.0027) % (4 * Math.PI);
-      pose();
+      pose(engineParts);
       last = t;
     }
     if (fitPending) {
@@ -732,11 +739,10 @@ export async function mountA3(element, actions, signal) {
         root.append(el);
       }
     } else {
-      let matches = parts.filter((p) =>
+      const term = plain(query);
+      const matches = parts.filter((p) =>
         query
-          ? plain(
-              p.name + " " + p.sq + " " + groups.find((s) => s[0] === p.cat)[1],
-            ).includes(plain(query))
+          ? p.searchText.includes(term)
           : p.cat === system,
       );
       for (let p of matches) {
@@ -844,12 +850,7 @@ export async function mountA3(element, actions, signal) {
         ),
         camera,
       );
-      const hit = ray.intersectObjects(
-        parts
-          .filter((p) => p.node.visible && !p.context)
-          .flatMap((p) => p.meshes),
-        false,
-      )[0];
+      const hit = ray.intersectObjects(pickable, false)[0];
       return hit?.object?.part;
     }
     canvas.addEventListener("pointerdown", (e) => {
@@ -918,7 +919,7 @@ export async function mountA3(element, actions, signal) {
       credentials: "same-origin",
     });
     if (!response.ok) throw Error("3D-Modell nicht verfügbar");
-    const bytes = await response.arrayBuffer();
+    const [bytes] = await Promise.all([response.arrayBuffer(), styled]);
     if (signal.aborted) return;
     const gltf = await new GLTFLoader().parseAsync(bytes, "");
     if (signal.aborted) return;
@@ -933,6 +934,9 @@ export async function mountA3(element, actions, signal) {
         meshes: [],
         bounds: new T.Box3().setFromObject(node),
       };
+      p.searchText = plain(p.name + " " + p.sq + " " + groups.find(([id]) => id === p.cat)[1]);
+      if (p.hinge) hingedParts.push(p);
+      if (/^(crank|piston|conrod|camEx$|camgear$|camIn$)/.test(p.id)) engineParts.push(p);
       parts.push(p);
       node.traverse((o) => {
         if (!o.isMesh) return;
@@ -979,7 +983,6 @@ export async function mountA3(element, actions, signal) {
     },
     { once: true },
   );
-  await styled;
-  if (!signal.aborted) await init();
+  await Promise.all([styled, init()]);
   if (!signal.aborted) $("exit").focus({ preventScroll: true });
 }

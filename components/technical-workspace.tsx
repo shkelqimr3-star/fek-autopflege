@@ -52,7 +52,10 @@ function A3Viewer(props: ViewerProps) {
         );
         if (!controller.signal.aborted) setLoaded(true);
       } catch {
-        if (!controller.signal.aborted) setFailed(true);
+        if (!controller.signal.aborted) {
+          controller.abort();
+          setFailed(true);
+        }
       }
     }
     void start();

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeReference,lookupPartReference,priorPartBookings,sameTechnicalReference,canConfirmPart,fitmentProtocol} from "../lib/part-fitment.ts";
+import {normalizeReference,lookupPartReference,priorPartBookings,sameTechnicalReference,canConfirmPart,fitmentProtocol} from "../lib/part-fitment";
 const p={id:"p",name:"Test part",sku:"L-1",quantity:2,oeNumber:"001 123 A",manufacturer:"Bosch",manufacturerNumber:"00-22",ean:"4000000000000"};
 const v={id:"v",brand:"Audi",model:"A3",hsn:"0588",tsn:"ABC12345",vin:"WAUZZZ8PX6A000001",typeVariant:"8P",fuelType:"Benzin",powerKw:110,displacementCc:1984,engine:"AXW",year:2005};
 const oe={type:"oeNumber" as const,code:"001123A"};

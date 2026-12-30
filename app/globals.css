@@ -631,3 +631,17 @@ html{scroll-behavior:smooth}
 .fek-order-delete{color:#b91c1c!important}.dark .fek-order-delete{color:#fca5a5!important}
 @media(max-width:640px){.fek-order-filters{display:flex;flex-wrap:wrap;gap:5px}.fek-order-filters button{min-height:44px;padding:7px 9px;font-size:12px}.fek-order-status-form{grid-template-columns:minmax(0,1fr)}.fek-order-status-form select,.fek-order-sort select{font-size:16px}.fek-order-jumps .fek-action{font-size:12px;gap:4px}}
 @media(min-width:1024px){.fek-order-section{scroll-margin-top:100px}}
+
+@media (max-width: 1023px) {
+  .fek-login :is(input, select, textarea) { font-size: 16px; }
+  .fek-admin .fek-drawer button[aria-label="Navigation schließen"],
+  .fek-admin button[aria-label="Suche schließen"] {
+    min-width: 44px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+  }
+  .fek-admin section[aria-label="Suchergebnisse"] > div:last-child {
+    max-height: min(42dvh, 22rem);
+  }
+}
