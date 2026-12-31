@@ -39,8 +39,8 @@ export async function POST(request: Request) {
         taxNumber: body.taxNumber || "",
         vatRate: Number(body.vatRate || 19),
         invoicePrefix: /^[A-Z0-9-]{1,12}$/.test(body.invoicePrefix||"RE")?body.invoicePrefix||"RE":"RE",
-        openingHours: body.openingHours || "",
-        weekendAvailability: body.weekendAvailability === "on" || body.weekendAvailability === true
+        openingHours: "",
+        weekendAvailability: false
       }
     });
     return created;

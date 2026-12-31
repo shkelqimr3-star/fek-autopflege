@@ -48,7 +48,7 @@ export default function BookingPage() {
       window.scrollTo({top:0, behavior:"instant"});
     }
   }, [step, done]);
-  const update = <K extends keyof Details>(key: K, value: Details[K]) => setValues(v => ({...v, [key]:value}));
+  const update = <K extends keyof Details>(key: K, value: Details[K]) => setValues(v => ({...v, ...(key==="preferredDate" && value!==v.preferredDate ? {preferredTime:""} : {}), [key]:value}));
   const selectService = (label: string) => {
     setError("");
     if(selectedServices.includes(label)){setSelectedServices(items=>items.filter(item=>item!==label));return;}

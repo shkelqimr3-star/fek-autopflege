@@ -33,6 +33,7 @@ import {
 import clsx from "clsx";
 import { BillingWorkspace, InvoiceDialog } from "@/components/billing-workspace";
 import type {DocumentKind} from "@/lib/billing";
+import { WorkshopHoursEditor } from "@/components/workshop-hours-editor";
 import { WorkshopAdminAlerts } from "@/components/workshop-admin-alerts";
 import { reminderTiming } from "@/lib/availability";
 import { QUOTE_PENDING, isQuoteStatus, type OnlineRequestAction } from "@/lib/online-request";
@@ -657,7 +658,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
             {active === "reports" && <FinancialReports data={appData}/>}
             {active === "inspection" && <InspectionModule inspections={appData.inspections} packages={appData.packages} onCreate={() => openCreate("inspection")} />}
             {active === "account" && <PasswordChange onChanged={()=>{clearPrivateData();setRole(null);setActive("dashboard");setError("");setLoginNotice("Passwort geändert. Bitte melden Sie sich erneut an.");}}/>}
-            {active === "settings" && <AdminSettings settings={appData.settings} onSave={saveSettings} />}
+            {active === "settings" && <AdminSettings settings={appData.settings} onSave={saveSettings} onHoursSaved={openingHours => setAppData(data => ({...data,settings:{...data.settings,openingHours}}))} />}
             {active === "roles" && <Roles staff={appData.staff} onCreate={() => openCreate("staff")} onDelete={(id) => deleteRecord("staff", id)} />}
             </div>
           </section>
@@ -800,14 +801,7 @@ function LoginScreen({
                         Rechnungspräfix
                         <input name="invoicePrefix" defaultValue="RE" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
                       </label>
-                      <label className="text-sm font-bold text-steel">
-                        Öffnungszeiten
-                        <input name="openingHours" placeholder="Nach Vereinbarung" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
-                      </label>
-                      <label className="flex items-center gap-3 text-sm font-bold text-steel">
-                        <input name="weekendAvailability" type="checkbox" defaultChecked className="h-5 w-5" />
-                        Wochenendtermine anbieten
-                      </label>
+                      <p className="text-sm text-steel">Öffnungszeiten können nach der Einrichtung unter Einstellungen bestätigt werden.</p>
                       <label className="text-sm font-bold text-steel">
                         Admin Name
                         <input name="name" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" required />
@@ -1502,7 +1496,7 @@ function Communication({ customers, onCreate }: { customers: Customer[]; onCreat
   );
 }
 
-function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave: (values: Record<string, string>) => Promise<void> }) {
+function AdminSettings({ settings, onSave, onHoursSaved }: { settings: CompanySettings; onHoursSaved:(raw:string)=>void; onSave: (values: Record<string, string>) => Promise<void> }) {
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const exports = [
@@ -1513,6 +1507,11 @@ function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave
 
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_0.8fr]">
+      <div className="min-w-0 xl:col-span-2">
+        <Panel title="Öffnungszeiten" action="Berlin">
+          <WorkshopHoursEditor raw={settings.openingHours ?? ""} onSaved={onHoursSaved} />
+        </Panel>
+      </div>
       <Panel title="Company Profile" action="Onboarding">
         <form
           className="grid gap-3 sm:grid-cols-2"
@@ -1535,14 +1534,6 @@ function AdminSettings({ settings, onSave }: { settings: CompanySettings; onSave
           <FieldInput name="vatRate" label="MwSt. %" type="number" defaultValue={String(settings.vatRate)} />
           <p className="text-sm text-steel">Rechnungspräfix: {settings.invoicePrefix} (fest)</p>
           <p className="text-sm text-steel">Nächste Belegnummer: {settings.nextInvoiceNumber} (automatisch)</p>
-          <label className="sm:col-span-2 text-sm font-bold text-steel">
-            Öffnungszeiten
-            <input name="openingHours" defaultValue={settings.openingHours ?? ""} className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" />
-          </label>
-          <label className="flex items-center gap-3 text-sm font-bold text-steel">
-            <input name="weekendAvailability" type="checkbox" defaultChecked={settings.weekendAvailability} className="h-5 w-5" />
-            Wochenendtermine
-          </label>
           <button className="fek-action primary sm:col-span-2" disabled={busy}>
             {busy ? "Wird gespeichert…" : "Einstellungen speichern"}
           </button>

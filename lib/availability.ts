@@ -1,3 +1,4 @@
+import { workdayFor, type WorkshopHours } from "./workshop-hours";
 import { berlinBookingDate, berlinDayBounds, storedBookingDate } from "./booking-time";
 
 export const SLOT_MINUTES = 60;
@@ -14,21 +15,37 @@ export function availabilityDay(date: string, now: Date) {
 }
 type Interval = { startsAt: Date; endsAt: Date };
 type RequestTime = { preferredDate: Date | null; preferredTime: string | null };
-export function suggestedSlots(date: string, now: Date, intervals: Interval[], pending: RequestTime[], weekends: boolean) {
-  if (!availabilityDay(date, now)) return [];
-  const weekday = new Date(date+"T00:00:00Z").getUTCDay();
-  if (!weekends && (weekday===0 || weekday===6)) return [];
-  const duration = SLOT_MINUTES*60000;
-  const occupied = [...intervals, ...pending.flatMap(r=>{
-    const startsAt = storedBookingDate(r.preferredDate,r.preferredTime);
-    return startsAt ? [{startsAt,endsAt:new Date(startsAt.getTime()+duration)}] : [];
+function minutes(time: string) {
+  return Number(time.slice(0,2)) * 60 + Number(time.slice(3));
+}
+function clock(m: number) {
+  return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+}
+
+export function suggestedSlots(date: string, now: Date, intervals: Interval[], pending: RequestTime[], plan: WorkshopHours | null) {
+  const shift = workdayFor(date, plan);
+  if (!shift || !availabilityDay(date, now)) return [];
+  const duration = SLOT_MINUTES * 60_000;
+  const occupied = [...intervals, ...pending.flatMap(r => {
+    const startsAt = storedBookingDate(r.preferredDate, r.preferredTime);
+    return startsAt ? [{startsAt, endsAt: new Date(startsAt.getTime() + duration)}] : [];
   })];
-  return Array.from({length:8},(_,i)=>String(i+9).padStart(2,"0")+":00").filter(time=>{
-    const startsAt=berlinBookingDate(date,time);
-    if (!startsAt || startsAt <= now) return false;
-    const endsAt = startsAt.getTime()+duration;
-    return !occupied.some(b=>startsAt.getTime()<b.endsAt.getTime() && endsAt>b.startsAt.getTime());
-  });
+  const slots: string[] = [];
+  let start = minutes(shift.from);
+  // Start a fresh hourly grid after each break, including half-hour openings.
+  for (const pause of [...shift.breaks, {from: shift.to, to: shift.to}]) {
+    const stop = minutes(pause.from);
+    for (let m = start; m + SLOT_MINUTES <= stop; m += SLOT_MINUTES) {
+      const time = clock(m);
+      const from = berlinBookingDate(date, time);
+      const to = berlinBookingDate(date, clock(m + SLOT_MINUTES));
+      // Skip missing or ambiguous Berlin times and slots across a DST change.
+      if (!from || !to || from <= now || to.getTime() - from.getTime() !== duration) continue;
+      if (!occupied.some(item => from < item.endsAt && to > item.startsAt)) slots.push(time);
+    }
+    start = minutes(pause.to);
+  }
+  return slots;
 }
 export function reminderWindow(now:Date) {
   return {today:berlinBookingDate(calendarDate(now),"00:00")!, end:berlinBookingDate(calendarDate(now,31),"00:00")!};
