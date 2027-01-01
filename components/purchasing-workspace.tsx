@@ -1,4 +1,5 @@
 "use client";
+import { germanCount } from "@/lib/german-count";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ClipboardList, PackageCheck, Plus, Truck, X } from "lucide-react";
 import { currency } from "@/lib/format";
@@ -63,7 +64,7 @@ export function PurchasingWorkspace({parts,onClose,onStockChanged}:{parts:Part[]
  }
  const open=orders.filter(o=>["PLANNED","ORDERED","PARTIAL"].includes(o.status));
  return <section className="fek-stock-panel space-y-4 min-w-0">
- <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h2 className="text-xl font-black flex items-center gap-2"><Truck size={21}/> Bestellungen &amp; Lieferanten</h2><p className="text-sm text-steel">{open.length} offene Bestellungen · {suppliers.length} Lieferanten</p></div><button className="fek-action secondary" onClick={onClose} disabled={busy} aria-label="Bestellungen schließen"><X size={18}/></button></div>
+ <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h2 className="text-xl font-black flex items-center gap-2"><Truck size={21}/> Bestellungen &amp; Lieferanten</h2><p className="text-sm text-steel">{germanCount(open.length, "offene Bestellung", "offene Bestellungen")} · {germanCount(suppliers.length, "Lieferant", "Lieferanten")}</p></div><button className="fek-action secondary" onClick={onClose} disabled={busy} aria-label="Bestellungen schließen"><X size={18}/></button></div>
  {error&&<p role="alert" className="text-sm font-bold text-red-600 break-words">{error}</p>}
  {notice&&<p role="status" className="text-sm font-bold text-emerald-700 dark:text-emerald-300">{notice}</p>}
  {loading?<p role="status">Bestellungen werden geladen …</p>:<>

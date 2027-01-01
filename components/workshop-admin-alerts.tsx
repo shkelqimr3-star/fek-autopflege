@@ -1,4 +1,5 @@
 "use client";
+import { germanCount } from "@/lib/german-count";
 import { useEffect, useRef, useState } from "react";
 import { Bell, CalendarDays, ArrowRight, X } from "lucide-react";
 import { newlyPending, pendingRequestIds, nextPollDelay, sameRequests } from "@/lib/booking-live";
@@ -115,10 +116,10 @@ export function WorkshopAdminAlerts({onSessionEnd,requests,onSnapshot,onRequests
   return <>
     <section aria-label="Live-Hinweise" className="mb-4 grid gap-2 sm:grid-cols-2" aria-live="polite">
       <button type="button" className="premium-card flex items-center gap-3 rounded-md p-3 text-left" onClick={openRequests}>
-        <Bell className={unread.length?"h-6 w-6 shrink-0 text-red-600":"h-6 w-6 shrink-0 text-signal"}/><span className="min-w-0 flex-1"><strong className="block">{unread.length?"Neue Anfrage eingegangen":pending+" offene Anfragen"}</strong><span className="text-xs text-steel">{snapshot?snapshot.appointments+" Termine · "+snapshot.quotes+" Angebote":"Live-Abgleich wird geladen …"}</span></span><ArrowRight className="h-4 w-4 shrink-0"/>
+        <Bell className={unread.length?"h-6 w-6 shrink-0 text-red-600":"h-6 w-6 shrink-0 text-signal"}/><span className="min-w-0 flex-1"><strong className="block">{unread.length ? unread.length===1 ? "Neue Anfrage eingegangen" : unread.length+" neue Anfragen eingegangen" : germanCount(pending,"offene Anfrage","offene Anfragen")}</strong><span className="text-xs text-steel">{snapshot?germanCount(snapshot.appointments,"Termin","Termine")+" · "+germanCount(snapshot.quotes,"Angebot","Angebote"):"Live-Abgleich wird geladen …"}</span></span><ArrowRight className="h-4 w-4 shrink-0"/>
       </button>
       <button type="button" className="premium-card flex items-center gap-3 rounded-md p-3 text-left" onClick={onReminders}>
-        <CalendarDays className="h-6 w-6 shrink-0 text-signal"/><span className="min-w-0 flex-1"><strong className="block">{due===null?"Service-Erinnerungen":due+" fällige Services / Fristen"}</strong><span className="text-xs text-steel">{snapshot?snapshot.overdue+" überfällig · "+snapshot.upcoming+" bald fällig":"Live-Abgleich wird geladen …"}</span></span><ArrowRight className="h-4 w-4 shrink-0"/>
+        <CalendarDays className="h-6 w-6 shrink-0 text-signal"/><span className="min-w-0 flex-1"><strong className="block">{due===null?"Service-Erinnerungen":due===1 ? "1 fällige Erinnerung" : due+" fällige Services / Fristen"}</strong><span className="text-xs text-steel">{snapshot?snapshot.overdue+" überfällig · "+snapshot.upcoming+" bald fällig":"Live-Abgleich wird geladen …"}</span></span><ArrowRight className="h-4 w-4 shrink-0"/>
       </button>
       <span className="text-xs text-steel sm:col-span-2">{stale?"Live-Abgleich derzeit nicht verfügbar · letzter Stand":snapshot?"Live · Abgleich alle 15–60 Sekunden":"Live-Abgleich startet …"}</span>
     </section>

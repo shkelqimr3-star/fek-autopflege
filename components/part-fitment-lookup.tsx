@@ -1,4 +1,5 @@
 "use client";
+import { germanCount } from "@/lib/german-count";
 import {useState} from "react";
 import {Search,Package,Download,CheckCircle2} from "lucide-react";
 import type {Vehicle,WorkOrder} from "@/lib/workshop-types";
@@ -46,7 +47,7 @@ export function PartFitmentLookup({vehicle,parts,orders,onSelectPart,selectLabel
  <h3 className="font-black text-sm">Frühere Materialbuchungen</h3>
  <p className="text-xs text-steel">Nur abgeschlossene Aufträge, mit aktuell im Lager geführten Artikeln. Referenzfahrzeuge: gleiche HSN/TSN ohne bekannte technische Widersprüche. Keine Einbau- oder Kompatibilitätsbestätigung.</p>
  {!history.length&&<p className="text-sm text-steel">Keine passenden Buchungen vorhanden.</p>}
- {history.map(h=><div key={h.part.id} className="rounded-xl border border-slate-200 dark:border-white/10 p-3 grid gap-2 min-w-0"><strong className="break-words">{h.part.name}</strong><p className="text-xs text-steel break-all">SKU: {h.part.sku} · Bestand: {h.part.quantity}</p><p className="text-sm">Dieses Fahrzeug: {h.vehicleOrders} Aufträge · {h.quantity} Stk.</p><p className="text-xs text-steel">Referenzfahrzeuge: {h.referenceOrders} Aufträge</p>{action(h.part)}{onOpenOrder&&h.ownOrderIds.length>0&&<button className="fek-action secondary w-full" type="button" onClick={()=>onOpenOrder(h.ownOrderIds[0])}>Früheren Auftrag öffnen</button>}</div>)}
+ {history.map(h=><div key={h.part.id} className="rounded-xl border border-slate-200 dark:border-white/10 p-3 grid gap-2 min-w-0"><strong className="break-words">{h.part.name}</strong><p className="text-xs text-steel break-all">SKU: {h.part.sku} · Bestand: {h.part.quantity}</p><p className="text-sm">Dieses Fahrzeug: {germanCount(h.vehicleOrders, "Auftrag", "Aufträge")} · {h.quantity} Stk.</p><p className="text-xs text-steel">Referenzfahrzeuge: {germanCount(h.referenceOrders, "Auftrag", "Aufträge")}</p>{action(h.part)}{onOpenOrder&&h.ownOrderIds.length>0&&<button className="fek-action secondary w-full" type="button" onClick={()=>onOpenOrder(h.ownOrderIds[0])}>Früheren Auftrag öffnen</button>}</div>)}
  </div>
  </div>
  </details>;

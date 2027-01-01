@@ -1,4 +1,5 @@
 "use client";
+import { germanCount } from "@/lib/german-count";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Car, CalendarDays, ClipboardCheck, ClipboardList, FileText, Gauge, Wrench, Bell, Pencil, Plus, Search, Download, Package, History, Box } from "lucide-react";
 import type { AppData, UserRole, Vehicle } from "@/lib/workshop-types";
@@ -29,7 +30,7 @@ function Due({label,date}:{label:string;date?:string|null}) {
     <span className="text-sm font-bold text-steel">{label}</span>
     <strong className="text-lg">{fmtDate(date)}</strong>
     <span className={days===null?"text-steel":days<0?"text-red-600 dark:text-red-300":days<=30?"text-amber-700 dark:text-amber-300":"text-emerald-700 dark:text-emerald-300"}>
-      {days===null?"Kein Datum":days<0?`${Math.abs(days)} Tage überfällig`:days===0?"Heute fällig":`In ${days} Tagen`}
+      {days===null?"Kein Datum":days<0?`${germanCount(-days, "Tag", "Tage")} überfällig`:days===0?"Heute fällig":days===1?"Morgen fällig":`In ${days} Tagen`}
     </span>
   </div>;
 }
@@ -107,7 +108,7 @@ export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreat
   const list=vehicles.filter(v=>[v.brand,v.model,v.licensePlate,v.vin,v.hsn,v.tsn,v.customer?.name].filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase()));
   return <div className="space-y-4">
     <section className="fek-stock-panel">
-      <div className="fek-stock-toolbar"><div><h2 className="text-xl font-black">Fahrzeugübersicht</h2><p className="text-sm text-steel">{data.vehicles.length} Fahrzeuge erfasst</p></div><button onClick={onCreate} className="fek-action primary"><Plus size={18}/> Fahrzeug anlegen</button></div>
+      <div className="fek-stock-toolbar"><div><h2 className="text-xl font-black">Fahrzeugübersicht</h2><p className="text-sm text-steel">{germanCount(data.vehicles.length, "Fahrzeug", "Fahrzeuge")} erfasst</p></div><button onClick={onCreate} className="fek-action primary"><Plus size={18}/> Fahrzeug anlegen</button></div>
       <label className="fek-stock-search"><Search size={18}/><input aria-label="Fahrzeug suchen" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Kennzeichen, FIN, HSN/TSN, Modell oder Kunde"/></label>
     </section>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

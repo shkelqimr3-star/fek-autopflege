@@ -1,4 +1,5 @@
 "use client";
+import { germanCount } from "@/lib/german-count";
 import {useMemo,useState} from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Car, ClipboardList, FileText, Mail, MessageCircle, Pencil, Phone, Plus, Search, Users } from "lucide-react";
 import type {AppData,Customer,UserRole,Vehicle} from "@/lib/workshop-types";
@@ -35,7 +36,7 @@ export function CustomerFiles({initialCustomerId,customers,data,role,onEdit,onCr
  {!tabs.find(t=>t.key===tab)?.count&&<p className="py-3 text-sm text-steel">Keine Einträge vorhanden.</p>}
  </section>
  </div>;
- return <div className="space-y-4"><section className="fek-stock-panel"><div className="fek-stock-toolbar"><div><h2 className="text-xl font-black">Kundenverwaltung</h2><p className="text-sm text-steel">{data.customers.length} Kunden erfasst</p></div><button className="fek-action primary" onClick={onCreate}><Plus size={18}/> Kunde anlegen</button></div><label className="fek-stock-search"><Search size={18}/><input aria-label="Kunden suchen" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, Telefon oder Kennzeichen"/></label></section>
+ return <div className="space-y-4"><section className="fek-stock-panel"><div className="fek-stock-toolbar"><div><h2 className="text-xl font-black">Kundenverwaltung</h2><p className="text-sm text-steel">{germanCount(data.customers.length, "Kunde", "Kunden")} erfasst</p></div><button className="fek-action primary" onClick={onCreate}><Plus size={18}/> Kunde anlegen</button></div><label className="fek-stock-search"><Search size={18}/><input aria-label="Kunden suchen" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, Telefon oder Kennzeichen"/></label></section>
  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{list.map(c=><article className="fek-stock-panel flex flex-col gap-3" key={c.id}><div className="flex gap-3 min-w-0"><span className="fek-stock-icon"><Users size={20}/></span><div className="min-w-0"><h3 className="text-lg font-black break-words">{c.name}</h3><p className="text-sm text-steel break-words">{c.phone||c.email||"Keine Kontaktdaten"}</p></div></div><p className="text-sm text-steel">{c.vehicles?.length||0} Fahrzeug(e)</p><button className="fek-action primary w-full mt-auto" onClick={()=>{setId(c.id);setTab("vehicles");window.scrollTo({top:0,behavior:"instant"})}}>Kundenakte öffnen <ArrowRight size={16}/></button><div className="flex gap-2"><button className="fek-action secondary flex-1" onClick={()=>onEdit(c)}><Pencil size={16}/> Bearbeiten</button>{role==="Admin"&&<button className="fek-action secondary" onClick={()=>onDelete(c.id)}>Löschen</button>}</div></article>)}</div>
  {!list.length&&<div className="fek-stock-panel fek-stock-empty"><Users size={32}/><strong>{data.customers.length?"Keine passenden Kunden":"Noch keine Kunden"}</strong>{!data.customers.length&&<button className="fek-action primary" onClick={onCreate}>Kunde anlegen</button>}</div>}</div>;
 }

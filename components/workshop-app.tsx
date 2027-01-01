@@ -1,4 +1,5 @@
 "use client";
+import { germanCount } from "@/lib/german-count";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -603,13 +604,13 @@ export function WorkshopApp({ data }: { data: AppData }) {
               </div>
               <div className="flex flex-wrap gap-2 text-xs font-semibold text-steel">
                 <span className="rounded-md border border-slate-200 bg-white/80 px-3 py-2 shadow-sm dark:border-white/10 dark:bg-white/5">
-                  {appData.customers.length} Kunden
+                  {germanCount(appData.customers.length, "Kunde", "Kunden")}
                 </span>
                 <span className="rounded-md border border-slate-200 bg-white/80 px-3 py-2 shadow-sm dark:border-white/10 dark:bg-white/5">
-                  {appData.vehicles.length} Fahrzeuge
+                  {germanCount(appData.vehicles.length, "Fahrzeug", "Fahrzeuge")}
                 </span>
                 <span className="rounded-md border border-slate-200 bg-white/80 px-3 py-2 shadow-sm dark:border-white/10 dark:bg-white/5">
-                  {appData.workOrders.length} Aufträge
+                  {germanCount(appData.workOrders.length, "Auftrag", "Aufträge")}
                 </span>
               </div>
             </div>
