@@ -71,8 +71,8 @@ export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreat
         <button className="fek-action primary" onClick={()=>onEdit(selected)}><Pencil size={16}/> Bearbeiten</button>
       </div>
       <dl className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        <Fact label="Kilometerstand" value={number.format(selected.mileage)+" km"}/><Fact label="FIN / VIN" value={selected.vin||"–"}/>
-        <Fact label="HSN / TSN" value={[selected.hsn,selected.tsn].filter(Boolean).join(" / ")}/><Fact label="Erstzulassung" value={fmtDate(selected.firstRegistration)}/><Fact label="Typ / Variante" value={selected.typeVariant||"–"}/><Fact label="Leistung" value={selected.powerKw?number.format(selected.powerKw)+" kW":"–"}/><Fact label="Hubraum" value={selected.displacementCc?number.format(selected.displacementCc)+" cm³":"–"}/><Fact label="Baujahr" value={String(selected.year)}/><Fact label="Kraftstoff" value={selected.fuelType}/>
+        <Fact label="Kilometerstand" value={selected.mileage==null?"–":number.format(selected.mileage)+" km"}/><Fact label="FIN / VIN" value={selected.vin||"–"}/>
+        <Fact label="HSN / TSN" value={[selected.hsn,selected.tsn].filter(Boolean).join(" / ")}/><Fact label="Erstzulassung" value={fmtDate(selected.firstRegistration)}/><Fact label="Typ / Variante" value={selected.typeVariant||"–"}/><Fact label="Leistung" value={selected.powerKw?number.format(selected.powerKw)+" kW":"–"}/><Fact label="Hubraum" value={selected.displacementCc?number.format(selected.displacementCc)+" cm³":"–"}/><Fact label="Baujahr" value={selected.year==null?"–":String(selected.year)}/><Fact label="Kraftstoff" value={selected.fuelType}/>
         <Fact label="Motor" value={selected.engine||"–"}/><Fact label="Letzter Ölservice" value={fmtDate(selected.lastOilService)}/>
       </dl>
       {selected.notes&&<div className="mt-4 rounded-lg bg-slate-100 p-3 text-sm dark:bg-white/5"><strong>Fahrzeugnotizen</strong><p className="mt-1 whitespace-pre-wrap break-words">{selected.notes}</p></div>}
@@ -113,7 +113,7 @@ export function VehicleFiles({initialVehicleId,vehicles,data,role,onEdit,onCreat
     </section>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {list.map(v=>{const days=daysUntil(v.tuvDate);return <article key={v.id} className="fek-stock-panel flex flex-col gap-3"><div className="flex justify-between gap-2"><div className="min-w-0"><p className="text-sm font-bold text-signal break-words">{displayPlate(v.licensePlate)}</p><h3 className="text-lg font-black break-words">{v.brand} {v.model}</h3><p className="mt-1 text-sm text-steel break-words">{v.customer?.name||"–"}</p></div><Car size={23} className="shrink-0 text-steel"/></div>
-        <div className="flex flex-wrap gap-2 text-sm"><span className="flex items-center gap-1"><Gauge size={17}/> {number.format(v.mileage)} km</span><span className={days!==null&&days<0?"font-bold text-red-600 dark:text-red-300":"text-steel"}>HU: {fmtDate(v.tuvDate)}</span></div>
+        <div className="flex flex-wrap gap-2 text-sm"><span className="flex items-center gap-1"><Gauge size={17}/> {v.mileage==null?"Kilometerstand offen":number.format(v.mileage)+" km"}</span><span className={days!==null&&days<0?"font-bold text-red-600 dark:text-red-300":"text-steel"}>HU: {fmtDate(v.tuvDate)}</span></div>
         <button className="fek-action primary w-full mt-auto" onClick={()=>choose(v)}>Fahrzeugakte öffnen <ArrowRight size={17}/></button><div className="flex gap-2"><button onClick={()=>onEdit(v)} className="fek-action secondary flex-1"><Pencil size={15}/> Bearbeiten</button>{role==="Admin"&&<button onClick={()=>onDelete(v.id)} className="fek-action secondary">Löschen</button>}</div>
       </article>})}
     </div>

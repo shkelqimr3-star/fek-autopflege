@@ -4,7 +4,7 @@ import styles from "@/app/booking/service-picker.module.css";
 
 type Availability = {date:string; state:"open"|"closed"|"unconfirmed"|"failed"; slots:string[]};
 
-export function AvailableTimes({date,value,onChange}:{date:string;value:string;onChange:(time:string)=>void}) {
+export function AvailableTimes({date,value,onChange,onClosed}:{date:string;value:string;onChange:(time:string)=>void;onClosed:(date:string)=>void}) {
   const [result,setResult] = useState<Availability | null>(null);
   useEffect(() => {
     if (!date) return;
@@ -27,7 +27,10 @@ export function AvailableTimes({date,value,onChange}:{date:string;value:string;o
         const data = await r.json();
         if (!["open","closed","unconfirmed"].includes(data?.state) || !Array.isArray(data.slots) ||
             !data.slots.every((s:unknown) => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s))) throw Error();
-        if (active === controller) setResult({date,state:data.state,slots:data.state === "open" ? data.slots : []});
+        if (active === controller) {
+          setResult({date,state:data.state,slots:data.state === "open" ? data.slots : []});
+          onClosed(data.state === "closed" ? date : "");
+        }
       } catch {
         if (active === controller) setResult({date,state:"failed",slots:[]});
       } finally {
@@ -43,7 +46,7 @@ export function AvailableTimes({date,value,onChange}:{date:string;value:string;o
       active?.abort();
       active = undefined;
     };
-  },[date]);
+  },[date,onClosed]);
   if (!date) return null;
   const data = result?.date === date ? result : null;
   const message = !data ? "Zeiten werden geprüft …"

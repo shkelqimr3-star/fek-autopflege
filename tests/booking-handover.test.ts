@@ -102,11 +102,14 @@ test("approval, conversion, creation, and rescheduling recheck the same calendar
   assert.equal((await create("10:30","12:00")).status,200);
 });
 
-test("only admins may approve requests, save hours, or delete customers, vehicles or jobs",async()=>{
+test("mechanics may confirm appointments only, while settings and deletions stay admin-only",async()=>{
   try {
     for(role of ["","MECHANIC","RECEPTION"]) {
       const expected=role?403:401;
-      assert.equal((await requests.PATCH(make({id:"other",action:"confirm"}))).status,expected);
+      if(role!=="MECHANIC") assert.equal((await requests.PATCH(make({id:"other",action:"confirm"}))).status,expected);
+      for(const action of ["reject","convert","quote-done","quote-reject"]) {
+        assert.equal((await requests.PATCH(make({id:"other",action}))).status,expected);
+      }
       assert.equal((await settings.PUT(make({workshopHours:emptyHours()}))).status,expected);
       for(const kind of ["customer","vehicle","order"]) {
         const response=await records.DELETE(new Request("https://test.invalid/api/records?kind="+kind+"&id=synthetic",{method:"DELETE"}));
@@ -114,4 +117,70 @@ test("only admins may approve requests, save hours, or delete customers, vehicle
       }
     }
   } finally {role="ADMIN";}
+});
+
+test("closed dates, breaks and outside hours stop new requests but allow quotes and receipt replay",async()=>{
+  const plan=emptyHours();
+  plan.confirmed=true;
+  const key=randomUUID();
+  const request=()=>booking.POST(make(fixture,key));
+  const saved=await (await request()).json();
+  assert.ok(saved.id);
+  try {
+    hours=JSON.stringify(plan);
+    assert.equal((await (await request()).json()).id,saved.id);
+    assert.equal((await booking.POST(make(fixture,randomUUID()))).status,409);
+    const quote={...fixture,kind:"quote",preferredDate:"",preferredTime:"",message:"Angebot"};
+    assert.equal((await booking.POST(make(quote,randomUUID()))).status,200);
+    plan.days=plan.days.map(()=>({from:"09:30",to:"16:00",breaks:[{from:"12:00",to:"13:00"}]}));
+    hours=JSON.stringify(plan);
+    for(const preferredTime of ["09:00","11:30","12:30","15:30"]) {
+      assert.equal((await booking.POST(make({...fixture,preferredTime},randomUUID()))).status,409);
+    }
+    const zero=await (await booking.POST(make({...fixture,preferredTime:"13:00",mileage:"0"},randomUUID()))).json();
+    assert.equal(receipts.get(zero.id).mileage,0);
+    assert.equal(receipts.get(saved.id).mileage,null);
+  } finally {hours="";}
+});
+
+test("expired requests cannot become appointments or jobs",async()=>{
+  receipts.set("expired",{...fixture,preferredDate:berlinBookingDate("2020-01-02","10:00"),preferredTime:"10:00"});
+  for(const action of ["confirm","convert"]) {
+    const response=await requests.PATCH(make({id:"expired",action}));
+    assert.equal(response.status,409);
+    assert.match((await response.json()).error,/verstrichen/);
+  }
+});
+
+test("mechanic confirmation preserves unknown values, rejects conflicting names and checks vehicle ownership",async()=>{
+  const before={...db};
+  const vehicles:any[]=[];
+  let found:any[]=[];
+  const id="no-plate";
+  const request={...fixture,id,licensePlate:"",mileage:null,preferredDate:berlinBookingDate(date,"14:00"),preferredTime:"14:00"};
+  receipts.set(id,request);
+  db.$queryRaw=async()=>found;
+  db.customer={create:async({data}:any)=>{found=[{...data,id:"c"}];return found[0];}};
+  db.vehicle={
+    findMany:async({where}:any)=>vehicles.filter(v=>v.customerId===where.customerId),
+    create:async({data}:any)=>{vehicles.push({...data,id:"v"});return vehicles[0];}
+  };
+  const approve=(vehicleId?:string)=>requests.PATCH(make({id,action:"confirm",vehicleId}));
+  const previous=existing;
+  try {
+    role="MECHANIC";
+    existing=null;
+    assert.equal((await approve()).status,200);
+    assert.deepEqual([vehicles[0].year,vehicles[0].mileage,vehicles[0].tuvDate],[null,null,null]);
+    existing=null;
+    request.customerName="Another person";
+    assert.equal((await approve()).status,409);
+    request.customerName=fixture.customerName;
+    const choice=await approve();
+    assert.equal(choice.status,409);
+    assert.equal((await choice.json()).vehicles[0].id,"v");
+    assert.equal((await approve("wrong-owner")).status,409);
+    assert.equal((await approve("v")).status,200);
+    assert.equal(vehicles.length,1);
+  } finally {Object.assign(db,before);existing=previous;role="ADMIN";}
 });

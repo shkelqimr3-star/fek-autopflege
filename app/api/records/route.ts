@@ -69,6 +69,18 @@ async function selectedVehicle(db:any,values:Record<string,string>,customerId?:s
   if(!vehicle||(customerId&&vehicle.customerId!==customerId))invalid("Fahrzeug passt nicht zum Kunden.");
   return vehicle;
 }
+function optionalVehicleNumber(value: string | undefined, field: "year" | "mileage") {
+  if (value == null || String(value).trim() === "") return null;
+  const n = numeric(value, field === "year" ? "Baujahr" : "Kilometerstand", true);
+  if (field === "year" && (n < 1886 || n > new Date().getFullYear()+1)) invalid("Baujahr ist ungültig.");
+  return n;
+}
+function optionalVehicleDate(value?: string) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10)!==value) invalid("Ungültiges Datum.");
+  return date;
+}
 function registrationFields(values:Record<string,string>){try{return registrationDbFields(values);}catch(e){invalid(e instanceof Error?e.message:"Fahrzeugdaten ungültig.");}}
 function partFields(values:Record<string,string>,creating:boolean){
  const data:Record<string,string|number|null>={};
@@ -124,13 +136,13 @@ export async function POST(request: Request) {
           licensePlate: values.licensePlate || `NEU-${Date.now()}`,
           vin: values.vin || "",
           ...registrationFields(values),
-          mileage: Number(values.mileage || 0),
+          mileage: optionalVehicleNumber(values.mileage,"mileage"),
           engine: values.engine || "",
-          year: Number(values.year || new Date().getFullYear()),
+          year: optionalVehicleNumber(values.year,"year"),
           fuelType: values.fuelType || "",
-          tuvDate: dateOrNow(values.tuvDate),
-          lastOilService: values.lastOilService ? dateOrNow(values.lastOilService) : null,
-          nextOilService: values.nextOilService ? dateOrNow(values.nextOilService) : null,
+          tuvDate: optionalVehicleDate(values.tuvDate),
+          lastOilService: optionalVehicleDate(values.lastOilService),
+          nextOilService: optionalVehicleDate(values.nextOilService),
           notes: values.notes || ""
         }
       });
@@ -309,9 +321,8 @@ export async function PUT(request: Request) {
     if (kind === "vehicle") {
       const data:Record<string,unknown>={...registrationFields(values)};
       for(const field of ["brand","model","licensePlate","vin","engine","fuelType","notes"])if(values[field]!==undefined)data[field]=["brand","model","licensePlate"].includes(field)?textValue(values[field],field):String(values[field]).trim();
-      for(const field of ["mileage","year"])if(values[field]!==undefined)data[field]=numeric(values[field],field,true);
-      if(typeof data.year==="number"&&(data.year<1886||data.year>new Date().getFullYear()+1))invalid("Baujahr ist ungültig.");
-      for(const field of ["tuvDate","lastOilService","nextOilService"])if(values[field]!==undefined){if(!values[field]&&field!=="tuvDate"){data[field]=null;continue;}const date=new Date(values[field]);if(!Number.isFinite(date.getTime()))invalid("Ungültiges Datum.");data[field]=date;}
+      for(const field of ["mileage","year"] as const) if(values[field]!==undefined) data[field]=optionalVehicleNumber(values[field],field);
+      for(const field of ["tuvDate","lastOilService","nextOilService"]) if(values[field]!==undefined) data[field]=optionalVehicleDate(values[field]);
       await db.vehicle.update({where:{id},data});
     }
     if (kind === "part") {

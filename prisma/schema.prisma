@@ -55,7 +55,7 @@ model PortalRequest {
   vehicleBrand   String
   vehicleModel   String
   licensePlate   String
-  mileage        Int      @default(0)
+  mileage        Int?
   photos         String?
   status         String   @default("ANGEFRAGT")
   createdAt      DateTime @default(now())
@@ -75,11 +75,11 @@ model Vehicle {
   firstRegistration DateTime?
   powerKw        Int?
   displacementCc Int?
-  mileage        Int
+  mileage        Int?
   engine         String?
-  year           Int
+  year           Int?
   fuelType       String
-  tuvDate        DateTime
+  tuvDate        DateTime?
   lastOilService DateTime?
   nextOilService DateTime?
   notes          String?

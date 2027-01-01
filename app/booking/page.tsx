@@ -35,6 +35,8 @@ export default function BookingPage() {
   const requestKey = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const changedStep = useRef(false);
+  const [closedDate,setClosedDate] = useState("");
+  const closed = !quote && !!values.preferredDate && values.preferredDate === closedDate;
   const [today, setToday] = useState("");
   useEffect(() => {
     const params=new URLSearchParams(location.search);
@@ -68,6 +70,7 @@ export default function BookingPage() {
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (step === 0 && !selectedServices.length) { setError("Bitte wählen Sie eine Leistung."); return; }
+    if (step === 1 && closed) return;
     if (step < 2) { go(step + 1); return; }
     if (submitting.current || processingPhotos) return;
     submitting.current = true;
@@ -80,6 +83,7 @@ export default function BookingPage() {
       const result = await response.json().catch(() => null);
       if (response.status >= 500 || !result) throw new Error();
       if (!response.ok) {
+        if (!quote && response.status === 409) go(1);
         setError(result.error || "Ihre Anfrage konnte nicht gesendet werden.");
         return;
       }
@@ -130,7 +134,7 @@ export default function BookingPage() {
                 {field("vehicleModel","Modell","text",true,undefined,"z. B. A3")}
                 {field("licensePlate","Kennzeichen (optional)","text",false)}
                 {field("mileage","Kilometerstand (optional)","number",false,undefined,"z. B. 125000")}
-                {!quote&&<>{field("preferredDate","Wunschdatum","date")}<AvailableTimes date={values.preferredDate} value={values.preferredTime} onChange={time=>update("preferredTime",time)}/>{field("preferredTime","Wunschuhrzeit","time")}</>}
+                {!quote&&<>{field("preferredDate","Wunschdatum","date")}<AvailableTimes onClosed={setClosedDate} date={values.preferredDate} value={values.preferredTime} onChange={time=>update("preferredTime",time)}/>{field("preferredTime","Wunschuhrzeit","time")}</>}
               </div>}
               {step===2 && <fieldset disabled={busy} className="fek-book-fields min-w-0">
                 {field("customerName","Vor- und Nachname","text",true,"name")}
@@ -142,7 +146,7 @@ export default function BookingPage() {
               </fieldset>}
             </div>
             {error && <p className="fek-book-error" role="alert">{error}</p>}
-            <div className="fek-book-controls">{step>0&&<button type="button" className="fek-book-prev" disabled={busy||processingPhotos} onClick={()=>go(step-1)}><ArrowLeft size={18}/> Zurück</button>}<button type="submit" className="fek-book-next" disabled={busy||processingPhotos}>{busy?"Wird gesendet…":step===2?"Anfrage senden":"Weiter"}{step===2?<Send size={18}/>:<ArrowRight size={18}/>}</button></div>
+            <div className="fek-book-controls">{step>0&&<button type="button" className="fek-book-prev" disabled={busy||processingPhotos} onClick={()=>go(step-1)}><ArrowLeft size={18}/> Zurück</button>}<button type="submit" className="fek-book-next" disabled={busy||processingPhotos||(step===1&&closed)}>{busy?"Wird gesendet…":step===2?"Anfrage senden":"Weiter"}{step===2?<Send size={18}/>:<ArrowRight size={18}/>}</button></div>
           </form>
           <aside className="fek-book-aside"><h3>Ihre Anfrage</h3><div className="fek-book-summary">{summary()}{photos.length>0&&<small>{photos.length} Fahrzeugfoto(s)</small>}{values.vehicleBrand&&<span>{values.vehicleBrand} {values.vehicleModel}</span>}{values.preferredDate&&<span>{values.preferredDate.split("-").reverse().join(".")} {values.preferredTime&&"· "+values.preferredTime+" Uhr"}</span>}<small>{quote?"Unverbindliche Anfrage · kein Termin gebucht":"Unverbindliche Anfrage · Termin nach Bestätigung"}</small></div><h3>Fragen?</h3><a href="tel:+4915168809303"><Phone size={18}/> 0151 68809303</a><a href="https://wa.me/4915168809303"><MessageCircle size={18}/> WhatsApp</a></aside>
         </div>

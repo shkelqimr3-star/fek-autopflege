@@ -54,7 +54,7 @@ export function nextPlanAfterService(plan:Pick<MaintenancePlan,"intervalMonths"|
  if(dueMileage!==null&&dueMileage>MAX_KM)throw new ServiceError("Folgekilometerstand ist zu hoch.");
  return {dueDate,dueMileage,active:dueDate!==null||dueMileage!==null,lastServiceDate:serviceDate,lastServiceMileage:mileage??plan.lastServiceMileage};
 }
-export function countMaintenance(plans:MaintenancePlan[],vehicles:{id:string;mileage:number}[],today=berlinToday()){
+export function countMaintenance(plans:MaintenancePlan[],vehicles:{id:string;mileage:number|null}[],today=berlinToday()){
  const byId=new Map(vehicles.map(v=>[v.id,v.mileage]));
  let overdue=0,upcoming=0;
  for(const plan of plans){if(!byId.has(plan.vehicleId))continue;const status=planTiming(plan,byId.get(plan.vehicleId),today);if(status==="overdue")overdue++;if(status==="due"||status==="upcoming")upcoming++;}

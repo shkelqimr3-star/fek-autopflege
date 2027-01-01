@@ -29,11 +29,11 @@ export type Vehicle = {
   firstRegistration?: string | null;
   powerKw?: number | null;
   displacementCc?: number | null;
-  mileage: number;
+  mileage: number | null;
   engine?: string | null;
-  year: number;
+  year: number | null;
   fuelType: string;
-  tuvDate: string;
+  tuvDate: string | null;
   lastOilService?: string | null;
   nextOilService?: string | null;
   reminders?: Reminder[];
@@ -136,7 +136,7 @@ export type BookingRequest = {
   vehicleBrand: string;
   vehicleModel: string;
   licensePlate: string;
-  mileage: number;
+  mileage: number | null;
   status: string;
   createdAt: string;
 };

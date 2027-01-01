@@ -1,3 +1,5 @@
+import { checkOpeningHours } from "@/lib/appointment-guard";
+import { SLOT_MINUTES } from "@/lib/availability";
 import { recordRetryId, validRetryKey } from "@/lib/record-retry";
 import { bookingServiceLabel, bookingServiceSelection, isBookingService } from "@/lib/booking-services";
 import { QUOTE_PENDING } from "@/lib/online-request";
@@ -17,14 +19,17 @@ export async function POST(request: Request) {
   const body=await boundedJson(request,MAX_BOOKING_BODY);
   const limits:Record<string,number>={customerName:120,phone:40,whatsapp:40,email:254,vehicleBrand:80,vehicleModel:80,licensePlate:20,serviceType:80,preferredDate:10,preferredTime:5,message:2000};
   for(const [key,max] of Object.entries(limits))if(body[key]!==undefined&&(typeof body[key]!=="string"||body[key].length>max))throw new RequestError("Ungültiges Feld: "+key);
-  if(!/^[+0-9 ()/-]{6,40}$/.test(body.phone||"") || (body.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)))throw new RequestError("Ungültige Kontaktdaten.");
+  if(!/^[+0-9 ()/-]{6,40}$/.test(body.phone||"") || body.phone.replace(/\D/g,"").length<6 || (body.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)))throw new RequestError("Ungültige Kontaktdaten.");
   if(body.kind!==undefined&&body.kind!=="appointment"&&body.kind!=="quote")throw new RequestError("Ungültige Anfrageart.");
   const quote=body.kind==="quote";
   if(quote && (body.preferredDate||body.preferredTime))throw new RequestError("Ein Kostenvoranschlag benötigt keinen Termin.");
   const preferredDate=quote?null:berlinBookingDate(body.preferredDate||"",body.preferredTime||"");
   const selection=body.services===undefined?(isBookingService(body.serviceType)?[body.serviceType]:null):bookingServiceSelection(body.services);
   if(!selection||(!quote&&!preferredDate))throw new RequestError("Ungültiger Termin oder Service. Bitte eine eindeutige Uhrzeit wählen.");
-  if(!Number.isSafeInteger(Number(body.mileage||0))||Number(body.mileage||0)<0||Number(body.mileage||0)>2000000)throw new RequestError("Ungültiger Kilometerstand.");
+  const rawMileage = body.mileage;
+  const mileage = rawMileage == null || rawMileage === "" ? null :
+    typeof rawMileage === "number" || (typeof rawMileage === "string" && /^\d+$/.test(rawMileage)) ? Number(rawMileage) : NaN;
+  if(mileage !== null && (!Number.isSafeInteger(mileage)||mileage<0||mileage>2000000))throw new RequestError("Ungültiger Kilometerstand.");
 
   const required = ["customerName", "phone", "vehicleBrand", "vehicleModel", ...(quote?["message"]:["preferredDate", "preferredTime"])];
   const missing = required.some((field) => !String(body[field] || "").trim());
@@ -50,7 +55,7 @@ export async function POST(request: Request) {
     vehicleBrand: String(body.vehicleBrand || "").trim(),
     vehicleModel: String(body.vehicleModel || "").trim(),
     licensePlate: String(body.licensePlate || "").trim(),
-    mileage: Number(body.mileage || 0),
+    mileage,
     photos: JSON.stringify(photos),
     status: quote?QUOTE_PENDING:"ANGEFRAGT"
   };
@@ -61,6 +66,7 @@ export async function POST(request: Request) {
   const receipt = () => db.portalRequest.findUnique({where:{id},select:{id:true}});
   if (id && await receipt()) return NextResponse.json({id});
   if (preferredDate && preferredDate.getTime() <= Date.now()) throw new RequestError("Bitte einen Termin in der Zukunft wählen.");
+  if (preferredDate) await checkOpeningHours(db, preferredDate, new Date(preferredDate.getTime() + SLOT_MINUTES * 60_000));
   if (photos.length) await rateLimit("booking-photo:"+clientKey(request),3,900);
   try {
     const saved = await db.portalRequest.create({data:{...data, ...(id ? {id} : {})},select:{id:true}});

@@ -7,12 +7,12 @@ import {planTiming,timingLabels,type MaintenancePlan,type Timing} from "@/lib/ma
 import type {Vehicle} from "@/lib/workshop-types";
 const dateText=(s:string)=>s.split("-").reverse().join(".");
 const tone=(status:Timing)=>status==="overdue"?"text-red-600 dark:text-red-300":status==="due"||status==="upcoming"?"text-amber-700 dark:text-amber-300":status==="unknown"?"text-steel":"text-emerald-700 dark:text-emerald-300";
-function Details({plan,mileage}:{plan:MaintenancePlan;mileage:number}){
+function Details({plan,mileage}:{plan:MaintenancePlan;mileage:number|null}){
  const status=planTiming(plan,mileage);
  return <>
   <div className="flex flex-wrap justify-between gap-2"><h3 className="font-black break-words">{plan.category}</h3><span className={"text-sm font-bold "+tone(status)}>{timingLabels[status]}</span></div>
   <div className="mt-2 grid grid-cols-2 gap-2 text-sm"><div>Datum <strong className="block">{plan.dueDate?dateText(plan.dueDate):"–"}</strong></div><div>Kilometer <strong className="block">{plan.dueMileage!==null?number.format(plan.dueMileage)+" km":"–"}</strong></div></div>
-  {plan.dueMileage!==null&&mileage>0&&plan.active&&<p className="mt-1 text-sm text-steel">{mileage>plan.dueMileage?number.format(mileage-plan.dueMileage)+" km überschritten":number.format(plan.dueMileage-mileage)+" km verbleibend"}</p>}
+  {plan.dueMileage!==null&&mileage!=null&&mileage>0&&plan.active&&<p className="mt-1 text-sm text-steel">{mileage>plan.dueMileage?number.format(mileage-plan.dueMileage)+" km überschritten":number.format(plan.dueMileage-mileage)+" km verbleibend"}</p>}
   {plan.intervalMonths!==null||plan.intervalKm!==null?<p className="mt-1 text-xs text-steel">Wiederholung: {[plan.intervalMonths!==null?plan.intervalMonths+" Monate":"",plan.intervalKm!==null?number.format(plan.intervalKm)+" km":""].filter(Boolean).join(" / ")}</p>:<p className="mt-1 text-xs text-steel">Einmalige Frist</p>}
   {plan.lastServiceDate&&<p className="mt-1 text-xs text-steel">Letzter erfasster Service: {dateText(plan.lastServiceDate)}{plan.lastServiceMileage!==null?" · "+number.format(plan.lastServiceMileage)+" km":""}</p>}
  </>;
@@ -62,7 +62,7 @@ export function MaintenanceWorkspace({vehicle,plans,canEdit,onChanged}:{vehicle:
  {canEdit&&<><details className="rounded border border-slate-400/30 p-2"><summary className="cursor-pointer font-semibold text-sm">{plan.active?"Frist bearbeiten":"Neue Frist setzen"}</summary><form className="mt-3 space-y-3" onSubmit={e=>void submit(e,"update",plan)}><PlanFields plan={plan}/><button className="fek-action secondary w-full" disabled={busy}>Änderungen speichern</button></form></details>
  {plan.active&&<details className="rounded border border-slate-400/30 p-2"><summary className="cursor-pointer font-semibold text-sm">Service durchgeführt</summary><form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={e=>void submit(e,"complete",plan)}>
  <label className="fek-form-label min-w-0">Servicedatum<input className="w-full min-w-0" type="date" name="serviceDate" required defaultValue={berlinToday()} max={berlinToday()}/></label>
- <label className="fek-form-label min-w-0">Kilometerstand beim Service<input type="number" name="mileage" min={plan.intervalKm!==null?1:0} max={10000000} step={1} required={plan.intervalKm!==null} defaultValue={vehicle.mileage>0?vehicle.mileage:""}/></label>
+ <label className="fek-form-label min-w-0">Kilometerstand beim Service<input type="number" name="mileage" min={plan.intervalKm!==null?1:0} max={10000000} step={1} required={plan.intervalKm!==null} defaultValue={vehicle.mileage!=null&&vehicle.mileage>0?vehicle.mileage:""}/></label>
  <label className="fek-form-label min-w-0 sm:col-span-2">Durchgeführte Arbeiten<textarea name="description" rows={2} required maxLength={2000}/></label>
  <label className="fek-form-label min-w-0 sm:col-span-2">Werkstatt (optional)<input name="workshop" maxLength={160}/></label>
  <button className="fek-action primary sm:col-span-2" disabled={busy}><Check size={17}/> Service bestätigen</button>

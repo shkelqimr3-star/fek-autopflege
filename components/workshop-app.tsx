@@ -55,6 +55,9 @@ function localDateTime(value: string) {
   return date+"T"+time;
 }
 
+type VehicleOption = { id:string; label:string };
+type BookingAction = (id:string, action:OnlineRequestAction, vehicleId?:string) => Promise<{error:string;vehicles?:VehicleOption[]} | undefined>;
+
 function ModuleLoading({error, retry}: {error?: Error | null; retry?: () => void}) {
   return error
     ? <button type="button" className="fek-action secondary" onClick={retry}>Modul erneut laden</button>
@@ -339,7 +342,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
   };
   const openAppointment=(a:Appointment)=>setEditor({kind:"appointment",id:a.id,title:"Termin bearbeiten",subtitle:a.customer.name,fields:[{name:"title",label:"Terminart",value:a.title,required:true},{name:"startsAt",label:"Beginn (Berlin)",type:"datetime-local",value:localDateTime(a.startsAt),required:true},{name:"endsAt",label:"Ende",type:"datetime-local",value:localDateTime(a.endsAt),required:true},{name:"notes",label:"Notizen",type:"textarea",value:a.notes}]});
   const openCustomer = (c: Customer) => setEditor({kind:"customer",id:c.id,title:"Kunde bearbeiten",subtitle:c.name,fields:[{name:"name",label:"Name",value:c.name,required:true},{name:"phone",label:"Telefon",value:c.phone,type:"tel"},{name:"whatsapp",label:"WhatsApp",value:c.whatsapp,type:"tel"},{name:"email",label:"E-Mail",value:c.email,type:"email"},{name:"address",label:"Adresse",value:c.address},{name:"notes",label:"Notizen",value:c.notes,type:"textarea"},{name:"gdprConsent",label:"DSGVO-Einwilligung wurde erteilt",value:c.gdprConsent,type:"checkbox"}]});
-  const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:displayPlate(v.licensePlate),fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate.startsWith("ANFRAGE-")?"":v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"hsn",label:"HSN (2.1)",value:v.hsn},{name:"tsn",label:"TSN / Code (2.2)",value:v.tsn},{name:"typeVariant",label:"Typ / Variante (D.2)",value:v.typeVariant},{name:"firstRegistration",label:"Erstzulassung (B)",value:v.firstRegistration,type:"date"},{name:"powerKw",label:"Leistung (kW)",value:v.powerKw,type:"number"},{name:"displacementCc",label:"Hubraum (cm³)",value:v.displacementCc,type:"number"},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
+  const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:displayPlate(v.licensePlate),fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate.startsWith("ANFRAGE-")?"":v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"hsn",label:"HSN (2.1)",value:v.hsn},{name:"tsn",label:"TSN / Code (2.2)",value:v.tsn},{name:"typeVariant",label:"Typ / Variante (D.2)",value:v.typeVariant},{name:"firstRegistration",label:"Erstzulassung (B)",value:v.firstRegistration,type:"date"},{name:"powerKw",label:"Leistung (kW)",value:v.powerKw,type:"number"},{name:"displacementCc",label:"Hubraum (cm³)",value:v.displacementCc,type:"number"},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number"},{name:"year",label:"Baujahr",value:v.year,type:"number"},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date"},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
   const openOrder = (o:WorkOrder) => setEditor({kind:"order",id:o.id,title:"Auftrag bearbeiten",subtitle:o.number+" · "+displayPlate(o.vehicle.licensePlate),fields:[{name:"customerComplaint",label:"Kundenwunsch / Auftrag",value:o.customerComplaint,type:"textarea",required:true},{name:"diagnosis",label:"Diagnose",value:o.diagnosis,type:"textarea"},{name:"workPerformed",label:"Durchgeführte Arbeiten",value:o.workPerformed,type:"textarea"},{name:"laborHours",label:"Arbeitszeit (Stunden)",value:o.laborHours,type:"number",required:true},{name:"mechanicNotes",label:"Interne Notizen",value:o.mechanicNotes,type:"textarea"}]});
   const addRecord = async (kind: CreateKind, values: Record<string, string>) => {
     const pending = creation.current;
@@ -396,22 +399,22 @@ export function WorkshopApp({ data }: { data: AppData }) {
     await refreshData();
   };
 
-  const handleBookingRequest = async (id: string, action: OnlineRequestAction) => {
+  const handleBookingRequest: BookingAction = async (id, action, vehicleId) => {
     bookingMutationCount.current++;
     setError("");
     try {
     const response = await fetch("/api/booking/requests", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, action })
+      body: JSON.stringify({ id, action, vehicleId })
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({ error: "Terminanfrage konnte nicht verarbeitet werden." }));
-      setError(result.error || "Terminanfrage konnte nicht verarbeitet werden.");
-      return;
+      return {error:result.error || "Terminanfrage konnte nicht verarbeitet werden.",vehicles:result.vehicles};
     }
     await refreshData();
-    } catch { setError("Terminanfrage konnte nicht verarbeitet werden. Bitte aktualisieren und erneut versuchen."); }
+      return undefined;
+    } catch { return {error:"Terminanfrage konnte nicht verarbeitet werden. Bitte aktualisieren und erneut versuchen."}; }
     finally{bookingMutationCount.current--;}
   };
 
@@ -636,7 +639,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
                 orderStatuses={orderStatuses}
                 onStatusChange={updateOrderStatus}
                 onOpenOrder={id=>{navigateTo("orders");setOrderFileId(id);}}
-                onBookingAction={handleBookingRequest}
+                onBookingAction={handleBookingRequest} onRefreshBookings={refreshData}
               />
             )}
             {active === "checkin" && (
@@ -1116,7 +1119,7 @@ function Dashboard({
   orderStatuses,
   onStatusChange,
   onOpenOrder,
-  onBookingAction
+  onBookingAction, onRefreshBookings
 }: {
   data: AppData;
   role: UserRole;
@@ -1124,7 +1127,8 @@ function Dashboard({
   orderStatuses: Record<string, string>;
   onStatusChange: (orderId: string, status: string) => Promise<void>;
   onOpenOrder:(id:string)=>void;
-  onBookingAction: (id: string, action: OnlineRequestAction) => Promise<void>;
+  onBookingAction: BookingAction;
+  onRefreshBookings: () => Promise<void>;
 }) {
   const openInvoices = data.invoices.filter(invoice => invoice.type === "Rechnung" && invoice.status !== "BEZAHLT").length;
   const lowStock = data.parts.filter(part => part.quantity <= part.lowStockAt).length;
@@ -1139,7 +1143,10 @@ function Dashboard({
   ];
 
   if (role === "Mechanic") {
-    return <MechanicDashboard data={data} orderStatuses={orderStatuses} onStatusChange={onStatusChange} onOpenOrder={onOpenOrder} setActive={setActive} />;
+    return <div className="space-y-5">
+      <BookingRequestsPanel requests={data.bookingRequests} onAction={onBookingAction} refresh={onRefreshBookings}/>
+      <MechanicDashboard data={data} orderStatuses={orderStatuses} onStatusChange={onStatusChange} onOpenOrder={onOpenOrder} setActive={setActive} />
+    </div>;
   }
 
   if (role === "Reception") {
@@ -1279,21 +1286,28 @@ function OperationsStrip({ intake,orders }: { intake:number;orders:ReturnType<ty
 }
 
 function BookingRequestsPanel({
-  requests,
-  onAction
+  requests, onAction, refresh
 }: {
   requests: BookingRequest[];
-  onAction: (id: string, action: OnlineRequestAction) => Promise<void>;
+  onAction: BookingAction;
+  refresh?: () => Promise<void>;
 }) {
+  const mechanic = !!refresh;
+  const [issues,setIssues] = useState<Record<string,{error:string;vehicles?:VehicleOption[]} | undefined>>({});
+  const [choices,setChoices] = useState<Record<string,string>>({});
   const inFlight=useRef(new Set<string>());
   const [busyIds,setBusyIds]=useState<string[]>([]);
   const act=async(id:string,action:OnlineRequestAction)=>{
     if(inFlight.current.has(id))return;
     inFlight.current.add(id);setBusyIds(Array.from(inFlight.current));
-    try{await onAction(id,action);}finally{inFlight.current.delete(id);setBusyIds(Array.from(inFlight.current));}
+    try {
+      const result = await onAction(id,action,action === "confirm" || action === "convert" ? choices[id] || undefined : undefined);
+      setIssues(prev => ({...prev,[id]:result}));
+      setChoices(prev => ({...prev,[id]:""}));
+    } finally {inFlight.current.delete(id);setBusyIds(Array.from(inFlight.current));}
   };
-  const appointments=requests.filter(r=>!isQuoteStatus(r.status));
-  const quotes=requests.filter(r=>isQuoteStatus(r.status));
+  const appointments=requests.filter(r=>mechanic ? r.status==="ANGEFRAGT" : !isQuoteStatus(r.status));
+  const quotes=mechanic ? [] : requests.filter(r=>isQuoteStatus(r.status));
   const appointmentCount=appointments.filter(r=>r.status==="ANGEFRAGT").length;
   const quoteCount=quotes.filter(r=>r.status===QUOTE_PENDING).length;
   const [tab,setTab]=useState<"appointments"|"quotes">(quoteCount&&!appointmentCount?"quotes":"appointments");
@@ -1303,10 +1317,11 @@ function BookingRequestsPanel({
 
   return (
     <Panel title="Online-Anfragen" action={`${appointmentCount+quoteCount} neu`}>
+      {refresh ? <button className="fek-action secondary mb-3" type="button" onClick={()=>void refresh()}>Anfragen aktualisieren</button> :
       <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label="Anfrageart">
         <button type="button" aria-pressed={tab==="appointments"} onClick={()=>setTab("appointments")} className={clsx("touch-button rounded-md border px-3 py-3 text-sm font-bold",tab==="appointments"?"bg-ink text-white dark:bg-white dark:text-ink":"border-slate-200 dark:border-white/15")}>Termine ({appointmentCount})</button>
         <button type="button" aria-pressed={tab==="quotes"} onClick={()=>setTab("quotes")} className={clsx("touch-button rounded-md border px-3 py-3 text-sm font-bold",tab==="quotes"?"bg-ink text-white dark:bg-white dark:text-ink":"border-slate-200 dark:border-white/15")}>Kostenvoranschläge ({quoteCount})</button>
-      </div>
+      </div>}
       {recentRequests.length === 0 ? (
         <div className="rounded-md border border-dashed border-slate-300 bg-white/50 p-5 text-sm font-semibold text-steel dark:border-white/15 dark:bg-white/5">
           {tab==="quotes"?"Keine Kostenvoranschläge vorhanden.":"Keine Terminanfragen vorhanden."}
@@ -1314,6 +1329,9 @@ function BookingRequestsPanel({
       ) : (
         <div className="space-y-3">
           {recentRequests.map((request) => {
+            const issue = issues[request.id];
+            const expired = request.status==="ANGEFRAGT" && (!request.preferredDate || !(Date.parse(request.preferredDate)>Date.now()));
+            const blocked = expired || busyIds.includes(request.id) || (!!issue?.vehicles?.length && !choices[request.id]);
             const contactNumber = request.whatsapp || request.phone;
             const vehicle = `${request.vehicleBrand} ${request.vehicleModel}${request.licensePlate ? ` · ${request.licensePlate}` : ""}`;
             const quote=isQuoteStatus(request.status);
@@ -1330,12 +1348,23 @@ function BookingRequestsPanel({
                   <div className="mt-1 text-sm text-steel">
                     {request.preferredDate ? new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(request.preferredDate)) : quote?"Kostenvoranschlag · ohne Termin":"Wunschtermin offen"}
                     {request.preferredTime ? ` · ${request.preferredTime} Uhr` : ""}
-                    {request.mileage ? ` · ${number.format(request.mileage)} km` : ""}
+                    {request.mileage != null ? ` · ${number.format(request.mileage)} km` : ""}
                   </div>
                   {request.message && <p className={clsx("mt-2 whitespace-pre-wrap break-words text-sm text-steel",!quote&&"line-clamp-2")}>{request.message}</p>}
                 </div>
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:min-w-[260px]">
-                  <a
+                  {expired && <p className="text-sm font-bold" role="status">Wunschtermin verstrichen oder ungültig. Bitte neu vereinbaren.</p>}
+                  {issue && <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">{issue.error}</p>}
+                  {!!issue?.vehicles?.length && <label className="text-sm font-bold">Fahrzeug zuordnen
+                    <select className="fek-edit-input mt-1" value={choices[request.id] || ""} onChange={e=>{
+                      const value=e.target.value;
+                      setChoices(prev=>({...prev,[request.id]:value}));
+                    }}>
+                      <option value="">Bitte auswählen</option>
+                      {issue.vehicles.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}
+                    </select>
+                  </label>}
+                  {!mechanic && <a
                     href={whatsappLink(contactNumber, message)}
                     target="_blank"
                     rel="noreferrer"
@@ -1343,24 +1372,24 @@ function BookingRequestsPanel({
                   >
                     <Phone className="h-4 w-4" />
                     WhatsApp
-                  </a>
+                  </a>}
                   {quote&&request.email&&<a href={"mailto:"+request.email} className="touch-button rounded-md border border-slate-200 px-3 py-3 text-center text-sm font-bold dark:border-white/10">E-Mail</a>}
                   {request.status===QUOTE_PENDING&&<div className="grid gap-2 sm:grid-cols-2">
                     <button disabled={busyIds.includes(request.id)} onClick={()=>act(request.id,"quote-done")} className="touch-button rounded-md bg-ink px-3 py-3 text-sm font-black text-white dark:bg-white dark:text-ink">Als bearbeitet markieren</button>
                     <button disabled={busyIds.includes(request.id)} onClick={()=>act(request.id,"quote-reject")} className="touch-button rounded-md border border-slate-200 px-3 py-3 text-sm font-black dark:border-white/10">Ablehnen</button>
                   </div>}
                   {request.status === "ANGEFRAGT" && (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <button disabled={busyIds.includes(request.id)} onClick={() => act(request.id, "confirm")} className="touch-button rounded-md bg-ink px-3 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">
+                    <div className={mechanic ? "grid" : "grid grid-cols-1 gap-2 sm:grid-cols-3"}>
+                      <button disabled={blocked} onClick={() => act(request.id, "confirm")} className="touch-button rounded-md bg-ink px-3 py-3 text-sm font-black text-white shadow-lg shadow-ink/20 transition hover:bg-signal dark:bg-white dark:text-ink">
                         Bestätigen
                       </button>
-                      <button disabled={busyIds.includes(request.id)} onClick={() => act(request.id, "reject")} className="touch-button rounded-md border border-slate-200 px-3 py-3 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
+                      {!mechanic && <><button disabled={busyIds.includes(request.id)} onClick={() => act(request.id, "reject")} className="touch-button rounded-md border border-slate-200 px-3 py-3 text-sm font-black transition hover:border-red-500 hover:text-red-600 dark:border-white/10">
                         Ablehnen
                       </button>
-                      <button disabled={busyIds.includes(request.id)} onClick={() => act(request.id, "convert")} className="touch-button inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 px-3 py-3 text-sm font-black transition hover:border-signal hover:text-signal dark:border-white/10">
+                      <button disabled={blocked} onClick={() => act(request.id, "convert")} className="touch-button inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 px-3 py-3 text-sm font-black transition hover:border-signal hover:text-signal dark:border-white/10">
                         Auftrag
                         <ArrowRight className="h-4 w-4" />
-                      </button>
+                      </button></>}
                     </div>
                   )}
                 </div>
@@ -1369,7 +1398,7 @@ function BookingRequestsPanel({
           })}
         </div>
       )}
-      <BookingPhotoArchive/>
+      {!mechanic && <BookingPhotoArchive/>}
     </Panel>
   );
 }

@@ -35,5 +35,5 @@ export function whatsappLink(phone: string, message: string) {
 
 /** Internally generated IDs are not actual registration plates. */
 export function displayPlate(value?: string | null) {
-  return !value || value.startsWith("ANFRAGE-") ? "Kennzeichen offen" : value;
+  return !value || value.startsWith("ANFRAGE-") || /^NEU-\d{13}$/.test(value) ? "Kennzeichen offen" : value;
 }

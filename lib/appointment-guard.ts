@@ -12,6 +12,19 @@ export async function checkAppointment(
 ) {
   if (!(start < end)) throw new RequestError("Ungültiger Terminzeitraum.");
   if (inactive.includes(status)) return;
+  await checkOpeningHours(tx, start, end);
+  const conflict = await tx.appointment.findFirst({
+    where:{
+      ...(exceptId ? {id:{not:exceptId}} : {}),
+      status:{notIn:inactive}, startsAt:{lt:end}, endsAt:{gt:start}
+    },
+    select:{id:true}
+  });
+  if (conflict) throw new RequestError("Dieser Zeitraum ist bereits belegt. Bitte einen anderen Termin wählen.", 409);
+}
+
+// Public requests must respect the same weekly plan without exposing the calendar.
+export async function checkOpeningHours(tx: Pick<Prisma.TransactionClient,"companySettings">, start: Date, end: Date) {
   const settings = await tx.companySettings.findFirst({select:{openingHours:true}});
   const plan = readHours(settings?.openingHours);
   // When the workshop hasn't approved hours, keep manual scheduling available.
@@ -32,12 +45,4 @@ export async function checkAppointment(
       }
     }
   }
-  const conflict = await tx.appointment.findFirst({
-    where:{
-      ...(exceptId ? {id:{not:exceptId}} : {}),
-      status:{notIn:inactive}, startsAt:{lt:end}, endsAt:{gt:start}
-    },
-    select:{id:true}
-  });
-  if (conflict) throw new RequestError("Dieser Zeitraum ist bereits belegt. Bitte einen anderen Termin wählen.", 409);
 }
