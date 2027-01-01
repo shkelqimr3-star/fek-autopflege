@@ -38,7 +38,7 @@ async function requirePermission(kind: Kind) {
     return { error: NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 }) };
   }
   if (!rolePermissions[user.role]?.includes(kind)) {
-    return { error: NextResponse.json({ error: "Keine Berechtigung fuer diese Aktion." }, { status: 403 }) };
+    return { error: NextResponse.json({ error: "Keine Berechtigung für diese Aktion." }, { status: 403 }) };
   }
   return { user };
 }
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
   const permission = await requirePermission(kind);
   if (permission.error) return permission.error;
 
-  if(permission.user?.role==="MECHANIC" && (kind==="part" || (kind==="order" && ["BEZAHLT","ABGEHOLT"].includes(values.status))))return NextResponse.json({error:"Keine Berechtigung fuer diese Aktion."},{status:403});
+  if(permission.user?.role==="MECHANIC" && (kind==="part" || (kind==="order" && ["BEZAHLT","ABGEHOLT"].includes(values.status))))return NextResponse.json({error:"Keine Berechtigung für diese Aktion."},{status:403});
   const db = getDb();
   const key = request.headers.get("Idempotency-Key");
   const model = {customer:"customer", vehicle:"vehicle", appointment:"appointment", order:"workOrder",

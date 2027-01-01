@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const required = ["customerName", "phone", "vehicleBrand", "vehicleModel", ...(quote?["message"]:["preferredDate", "preferredTime"])];
   const missing = required.some((field) => !String(body[field] || "").trim());
   if (missing) {
-    return NextResponse.json({ error: "Bitte alle Pflichtfelder ausfuellen." }, { status: 400 });
+    return NextResponse.json({ error: "Bitte alle Pflichtfelder ausfüllen." }, { status: 400 });
   }
 
   if (body.gdprConsent !== true) return NextResponse.json({ error: "Bitte bestätigen Sie den Datenschutz." }, { status: 400 });

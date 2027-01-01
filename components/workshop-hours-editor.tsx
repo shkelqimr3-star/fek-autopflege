@@ -87,10 +87,10 @@ export function WorkshopHoursEditor({raw, onSaved}: {raw:string; onSaved:(raw:st
       <div className="space-y-2">
         <h3 className="font-bold">Zusätzliche Schließtage</h3>
         <div className="flex flex-wrap items-center gap-2">
-          {plan.closedDates.map((date,i)=><div key={i} className="flex min-w-0 items-center gap-1">
+          {plan.closedDates.map((date,i)=><div key={i} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:w-60">
             <input className="fek-edit-input" aria-label={"Schließtag "+(i+1)} type="date" required value={date}
               onChange={e=>edit({closedDates:plan.closedDates.map((d,k)=>i===k?e.target.value:d)})}/>
-            <button type="button" aria-label={"Schließtag "+(i+1)+" entfernen"} className="fek-action secondary"
+            <button type="button" aria-label={"Schließtag "+(i+1)+" entfernen"} className="fek-action secondary min-w-[44px]"
               onClick={()=>edit({closedDates:plan.closedDates.filter((_,k)=>k!==i)})}>×</button>
           </div>)}
           <button type="button" className="fek-action secondary" disabled={plan.closedDates.length>=366}

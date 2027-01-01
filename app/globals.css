@@ -25,7 +25,8 @@ body {
   text-rendering: geometricPrecision;
 }
 
-.dark body {
+.dark body,
+.dark .fek-auth.premium-shell {
   background:
     radial-gradient(circle at 18% 0%, rgba(215, 25, 32, 0.12), transparent 26rem),
     linear-gradient(135deg, #05070a 0%, #10161e 48%, #090d12 100%);
@@ -522,7 +523,7 @@ html{scroll-behavior:smooth}
 /* Opacity only keeps the fixed dialogs and sticky elements anchored to the viewport. */
 .fek-admin .fek-module-content{animation:fekSoftIn .18s ease-out backwards}
 .fek-admin .fek-create-dialog{border-radius:16px;box-shadow:0 14px 60px #0003}
-.fek-admin .fek-create-dialog.animated-enter{animation:fekSoftIn .18s ease-out backwards;transform:none}
+.fek-admin .fek-create-dialog.animated-enter{animation:none;transform:none}
 .fek-admin .fek-drawer{animation:fekDrawer .23s var(--fek-ease) backwards}
 .fek-admin :is(.fek-action,.fek-week-day,.fek-board-card){transition:background-color .18s,border-color .18s,box-shadow .18s,transform .15s var(--fek-ease);border-radius:10px}
 .fek-admin .fek-action{line-height:1.35;text-align:center}
@@ -670,3 +671,14 @@ html{scroll-behavior:smooth}
   }
   .fek-admin :is(.fek-action,.touch-button):not(:disabled):active { transform: none; }
 }
+
+.dark :is(.fek-admin,.fek-auth) .text-signal { color: #ff8290; }
+.dark .fek-auth .text-steel { color: #b7c3d4; }
+@media (max-width: 1023px) {
+  .fek-admin-main :is(input,textarea,select) { scroll-margin-block: 9rem 6rem; }
+}
+.dark :is(.fek-login input,.fek-admin .fek-edit-input) { border-color: #687a91; }
+.fek-admin .fek-edit-input:focus-visible { outline: 2px solid #d71920; outline-offset: 2px; }
+.dark .fek-admin .fek-edit-input:focus-visible { outline-color: #ff8290; }
+.fek-admin .fek-edit-input:is([type="date"],[type="time"]) { min-inline-size: 0; }
+.fek-admin .fek-edit-input::-webkit-date-and-time-value { text-align: left; min-height: 1.5em; }

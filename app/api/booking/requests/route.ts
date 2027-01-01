@@ -18,7 +18,7 @@ async function requireAdmin() {
     return { error: NextResponse.json({ error: "Nicht angemeldet." }, { status: 401 }) };
   }
   if (user.role !== "ADMIN") {
-    return { error: NextResponse.json({ error: "Nur Admins koennen Terminanfragen bearbeiten." }, { status: 403 }) };
+    return { error: NextResponse.json({ error: "Nur Admins können Terminanfragen bearbeiten." }, { status: 403 }) };
   }
   return { user };
 }
@@ -124,7 +124,7 @@ export async function PATCH(request: Request) {
             diagnosis: "",
             workPerformed: "",
             laborHours: 0,
-            mechanicNotes: "Aus oeffentlicher Terminanfrage erstellt.",
+            mechanicNotes: "Aus einer Online-Terminanfrage erstellt.",
             status: "GEPLANT",
             photoBefore: "",
             photoAfter: ""

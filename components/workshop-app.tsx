@@ -31,21 +31,15 @@ import {
   X
 } from "lucide-react";
 import clsx from "clsx";
-import { BillingWorkspace, InvoiceDialog } from "@/components/billing-workspace";
 import type {DocumentKind} from "@/lib/billing";
-import { WorkshopHoursEditor } from "@/components/workshop-hours-editor";
 import { WorkshopAdminAlerts } from "@/components/workshop-admin-alerts";
 import { reminderTiming } from "@/lib/availability";
 import { QUOTE_PENDING, isQuoteStatus, type OnlineRequestAction } from "@/lib/online-request";
 import { BookingPhotoArchive } from "@/components/booking-photo-archive";
 import { PwaInstallPanel } from "@/components/pwa-install";
-import { PasswordChange } from "@/components/password-change";
 import { berlinParts } from "@/lib/booking-time";
 import { summarizeOrders, summarizeAppointments } from "@/lib/dashboard-metrics";
-import { VehicleVinLookup } from "@/components/vehicle-vin-lookup";
-import { VehicleRegistrationScan } from "@/components/vehicle-registration-scan";
-import { applyRegistrationToForm } from "@/lib/vehicle-registration";
-import { RecordEditor, type EditorField } from "@/components/record-editor";
+import type { EditorField } from "@/components/record-editor";
 import { validGtin } from "@/lib/part-catalogue";
 import { currency, formatDate, formatTime, number, whatsappLink, displayPlate } from "@/lib/format";
 import dynamic from "next/dynamic";
@@ -62,10 +56,16 @@ function localDateTime(value: string) {
 
 function ModuleLoading({error, retry}: {error?: Error | null; retry?: () => void}) {
   return error
-    ? <button className="fek-action secondary" onClick={retry}>Modul erneut laden</button>
+    ? <button type="button" className="fek-action secondary" onClick={retry}>Modul erneut laden</button>
     : <p role="status" className="p-3 text-sm text-steel">Wird geladen …</p>;
 }
 
+const BillingWorkspace = dynamic(() => import("@/components/billing-workspace").then(m => m.BillingWorkspace), {loading: ModuleLoading});
+const InvoiceDialog = dynamic(() => import("@/components/billing-workspace").then(m => m.InvoiceDialog), {loading: ModuleLoading});
+const WorkshopHoursEditor = dynamic(() => import("@/components/workshop-hours-editor").then(m => m.WorkshopHoursEditor), {loading: ModuleLoading});
+const PasswordChange = dynamic(() => import("@/components/password-change").then(m => m.PasswordChange), {loading: ModuleLoading});
+const RecordEditor = dynamic(() => import("@/components/record-editor").then(m => m.RecordEditor), {loading: ModuleLoading});
+const VehicleRegistrationTools = dynamic(() => import("@/components/vehicle-registration-tools").then(m => m.VehicleRegistrationTools), {loading: ModuleLoading});
 const TechnicalWorkspace = dynamic(() => import("@/components/technical-workspace").then(m => m.TechnicalWorkspace), {loading: ModuleLoading});
 const FinancialReports = dynamic(() => import("@/components/financial-reports").then(m => m.FinancialReports), {loading: ModuleLoading});
 const CustomerFiles = dynamic(() => import("@/components/customer-files").then(m => m.CustomerFiles), {loading: ModuleLoading});
@@ -478,7 +478,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
     );
   }
 
-  if(!dataReady)return <main className="premium-shell grid min-h-screen place-items-center px-4"><div className="premium-card max-w-md rounded-lg p-6 text-center"><h1 className="text-xl font-black">{error?"Daten vorübergehend nicht verfügbar":"Werkstattdaten werden geladen"}</h1>{error&&<p className="mt-3 text-sm text-steel">{error}</p>}<button className="fek-action mt-4 w-full" onClick={()=>refreshData()}>Erneut versuchen</button><button className="fek-action secondary mt-2 w-full" onClick={logout}>Abmelden</button></div></main>;
+  if(!dataReady)return <main className="fek-auth premium-shell grid min-h-screen place-items-center px-4"><div className="premium-card max-w-md rounded-lg p-6 text-center"><h1 className="text-xl font-black">{error?"Daten vorübergehend nicht verfügbar":"Werkstattdaten werden geladen"}</h1>{error&&<p className="mt-3 text-sm text-steel">{error}</p>}<button className="fek-action mt-4 w-full" onClick={()=>refreshData()}>Erneut versuchen</button><button className="fek-action secondary mt-2 w-full" onClick={logout}>Abmelden</button></div></main>;
 
   return (
     <main className={clsx(dark && "dark")}>
@@ -692,7 +692,7 @@ function LoginScreen({
   const [busy, setBusy] = useState(false);
   const roles: { role: UserRole; title: string; focus: string; icon: ComponentType<{ className?: string }> }[] = [
     { role: "Admin", title: "Geschäftsführung", focus: "Umsatz, Auslastung, Belege, Rollen", icon: ShieldCheck },
-    { role: "Mechanic", title: "Werkstatt", focus: "Aktive Jobs, Status, Checklisten, Teile", icon: Wrench },
+    { role: "Mechanic", title: "Werkstatt", focus: "Aktive Aufträge, Status, Checklisten, Teile", icon: Wrench },
     { role: "Reception", title: "Annahme", focus: "Termine, Check-in, Kunden, Kommunikation", icon: Users }
   ];
 
@@ -726,7 +726,7 @@ function LoginScreen({
 
   return (
     <main className={clsx(dark && "dark")}>
-      <div className="premium-shell grid min-h-screen place-items-center px-4 py-8 text-ink dark:text-slate-100">
+      <div className="fek-auth premium-shell grid min-h-screen place-items-center px-4 py-8 text-ink dark:text-slate-100">
         <section className="animated-enter grid w-full max-w-6xl gap-5 lg:grid-cols-[0.95fr_1.05fr]">
           <div className="premium-card rounded-md p-6 sm:p-8">
             <div className="card-body flex h-full flex-col justify-between gap-10">
@@ -802,18 +802,18 @@ function LoginScreen({
                       </label>
                       <p className="text-sm text-steel">Öffnungszeiten können nach der Einrichtung unter Einstellungen bestätigt werden.</p>
                       <label className="text-sm font-bold text-steel">
-                        Admin Name
+                        Name des Administrators
                         <input name="name" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" required />
                       </label>
                     </>
                   )}
                   <label className="text-sm font-bold text-steel">
                     E-Mail
-                    <input name="email" type="email" className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" required />
+                    <input name="email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" required />
                   </label>
                   <label className="text-sm font-bold text-steel">
                     Passwort
-                    <input name="password" type="password" minLength={8} className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" required />
+                    <input name="password" type="password" autoComplete={needsSetup ? "new-password" : "current-password"} minLength={8} className="mt-1 w-full rounded-md border border-slate-200 bg-white/80 px-3 py-3 text-ink outline-none focus:border-signal dark:border-white/10 dark:bg-white/5 dark:text-white" required />
                   </label>
                 </div>
                 {formError && <div className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-bold text-red-700 dark:bg-red-950 dark:text-red-100">{formError}</div>}
@@ -1073,14 +1073,14 @@ function CreateDialog({
         <fieldset className="card-body min-w-0" disabled={busy}>
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
-              <div className="text-xs font-black uppercase tracking-[0.16em] text-signal">Echte Dateneingabe</div>
+              <div className="text-xs font-black uppercase tracking-[0.16em] text-signal">Neuer Eintrag</div>
               <h2 className="mt-1 text-2xl font-black tracking-tight">{current.title}</h2>
             </div>
             <button type="button" disabled={busy} onClick={onClose} aria-label="Schließen" className="rounded-md border border-slate-200 p-2 dark:border-white/10">
               <X className="h-5 w-5" />
             </button>
           </div>
-          {kind==="vehicle"&&<><VehicleVinLookup onApply={values=>applyRegistrationToForm(formRef.current,values)}/><details className="mb-4"><summary className="cursor-pointer text-sm font-bold">Alternativ: Fahrzeugschein fotografieren</summary><div className="mt-2"><VehicleRegistrationScan onApply={values=>applyRegistrationToForm(formRef.current,values)}/></div></details></>}
+          {kind === "vehicle" && <VehicleRegistrationTools formRef={formRef} />}
           <div className="grid gap-3 sm:grid-cols-2">
             {needsCustomer && <label className="text-sm font-bold text-steel sm:col-span-2">Kunde auswählen<select className={inputClass} name="customerId" required value={customerId} onChange={e=>{setCustomerId(e.target.value);setVehicleId("");}}><option value="">Bitte auswählen</option>{data.customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone||"ohne Telefon"}</option>)}</select>{!data.customers.length&&<small>Bitte zuerst einen Kunden anlegen.</small>}</label>}
             {needsVehicle && <label className="text-sm font-bold text-steel sm:col-span-2">Fahrzeug auswählen<select className={inputClass} name="vehicleId" required value={vehicleId} onChange={e=>setVehicleId(e.target.value)}><option value="">Bitte auswählen</option>{vehicleOptions.map(v=><option key={v.id} value={v.id}>{displayPlate(v.licensePlate)} · {v.brand} {v.model}</option>)}</select>{!vehicleOptions.length&&<small>Bitte zuerst ein passendes Fahrzeug anlegen.</small>}</label>}
@@ -1090,7 +1090,7 @@ function CreateDialog({
               </label>
             ))}
             {kind==="part"&&<p className="text-xs text-steel sm:col-span-2">Katalogdaten sind optional. Die Fahrzeugkompatibilität wird erst nach Anschluss einer lizenzierten Teiledatenbank geprüft.</p>}
-            {kind==="customer"&&<label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="gdprConsent"/> DSGVO-Einwilligung wurde erteilt</label>}
+            {kind==="customer"&&<label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm sm:col-span-2"><input className="h-5 w-5 shrink-0 accent-red-600" type="checkbox" name="gdprConsent"/> DSGVO-Einwilligung wurde erteilt</label>}
             {kind==="invoice"&&<p className="text-xs text-steel sm:col-span-2">Der Gesamtbetrag wird aus Arbeitslohn, Material, Rabatt und MwSt. berechnet.</p>}
             {formError&&<p role="alert" className="text-sm font-bold text-red-600 dark:text-red-300 sm:col-span-2">{formError}</p>}
           </div>
@@ -1316,7 +1316,7 @@ function BookingRequestsPanel({
             const contactNumber = request.whatsapp || request.phone;
             const vehicle = `${request.vehicleBrand} ${request.vehicleModel}${request.licensePlate ? ` · ${request.licensePlate}` : ""}`;
             const quote=isQuoteStatus(request.status);
-            const message = quote?`Hallo ${request.customerName}, vielen Dank für Ihre Anfrage für einen Kostenvoranschlag bei F.E.K Autopflege (${request.serviceType}). Wir melden uns persönlich bei Ihnen.`:`Hallo ${request.customerName}, vielen Dank fuer Ihre Terminanfrage bei F.E.K Autopflege (${request.serviceType}). Wir melden uns zur Bestaetigung.`;
+            const message = quote?`Hallo ${request.customerName}, vielen Dank für Ihre Anfrage zu einem Kostenvoranschlag bei F.E.K Autopflege (${request.serviceType}). Wir melden uns persönlich bei Ihnen.`:`Hallo ${request.customerName}, vielen Dank für Ihre Terminanfrage bei F.E.K Autopflege (${request.serviceType}). Wir melden uns zur Bestätigung.`;
             return (
               <Row key={request.id}>
                 <div className="min-w-0">
@@ -1510,7 +1510,7 @@ function AdminSettings({ settings, onSave, onHoursSaved }: { settings: CompanySe
           <WorkshopHoursEditor raw={settings.openingHours ?? ""} onSaved={onHoursSaved} />
         </Panel>
       </div>
-      <Panel title="Company Profile" action="Onboarding">
+      <Panel title="Firmenprofil" action="Stammdaten">
         <form
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={async event => {
@@ -1537,7 +1537,7 @@ function AdminSettings({ settings, onSave, onHoursSaved }: { settings: CompanySe
           </button>
         </form>
       </Panel>
-      <Panel title="Backup und Export" action="Admin">
+      <Panel title="Datenexport" action="Admin">
         <div className="grid gap-3">
           {exports.map((item) => (
             <a
@@ -1576,7 +1576,7 @@ function LogoUploadField({ defaultValue = "" }: { defaultValue?: string }) {
   useEffect(()=>{if(!defaultValue)fetch("/api/settings/logo",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{if(d?.logoDataUrl)setLogo(current=>current||d.logoDataUrl)}).catch(()=>{});},[defaultValue]);
   return (
     <label className="text-sm font-bold text-steel">
-      Logo Upload
+      Logo hochladen
       <input name="logoDataUrl" type="hidden" value={logo} />
       <input
         type="file"
@@ -1673,7 +1673,7 @@ function Roles({ staff, onCreate, onDelete }: { staff: StaffUser[]; onCreate: ()
       <EmptyState
         icon={ShieldCheck}
         title="Noch keine Benutzer angelegt"
-        description="Die Login-Rollen sind vorbereitet. Legen Sie echte Mitarbeiterkonten für Admin, Mechanik und Annahme an."
+        description="Legen Sie Konten für die Verwaltung, die Werkstatt und die Annahme an."
         action="Neuen Benutzer anlegen"
         onAction={onCreate}
       />
@@ -1739,7 +1739,7 @@ function MechanicDashboard({
         icon={Wrench}
         title="Keine aktiven Werkstattjobs"
         description="Sobald echte Aufträge angelegt sind, erscheinen hier große Statusflächen für schnelle Mechaniker-Updates."
-        action="Fahrzeug Check-in öffnen"
+        action="Fahrzeug-Check-in öffnen"
         onAction={() => setActive("checkin")}
       />
     );
@@ -1752,7 +1752,7 @@ function MechanicDashboard({
           <div>
             <div className="mb-3 inline-flex items-center gap-2 rounded-md border border-signal/20 bg-signal/10 px-3 py-1 text-xs font-black uppercase tracking-[0.16em] text-signal">
               <Timer className="h-3.5 w-3.5" />
-              Mechaniker Cockpit
+              Werkstattübersicht
             </div>
             <h2 className="text-3xl font-black tracking-tight sm:text-5xl">Nächster Handgriff zählt.</h2>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-steel">
@@ -1761,7 +1761,7 @@ function MechanicDashboard({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <TouchAction icon={PlayCircle} label="Aufträge öffnen" onClick={() => setActive("orders")} />
-            <TouchAction icon={PenLine} label="Fahrzeug Check-in" onClick={() => setActive("checkin")} />
+            <TouchAction icon={PenLine} label="Fahrzeug-Check-in" onClick={() => setActive("checkin")} />
             <TouchAction icon={Package} label="Teile prüfen" onClick={() => setActive("inventory")} />
             <TouchAction icon={ClipboardCheck} label="Inspektion" onClick={() => setActive("inspection")} />
           </div>
@@ -1798,7 +1798,7 @@ function ReceptionDashboard({ data, setActive }: { data: AppData; setActive: (mo
           <div>
             <div className="mb-3 inline-flex items-center gap-2 rounded-md border border-signal/20 bg-signal/10 px-3 py-1 text-xs font-black uppercase tracking-[0.16em] text-signal">
               <Users className="h-3.5 w-3.5" />
-              Annahme Desk
+              Fahrzeugannahme
             </div>
             <h2 className="text-3xl font-black tracking-tight sm:text-5xl">Empfang ohne Wartezeit.</h2>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-steel">
