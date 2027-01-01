@@ -40,7 +40,7 @@ import { QUOTE_PENDING, isQuoteStatus, type OnlineRequestAction } from "@/lib/on
 import { BookingPhotoArchive } from "@/components/booking-photo-archive";
 import { PwaInstallPanel } from "@/components/pwa-install";
 import { PasswordChange } from "@/components/password-change";
-import { localDateTime } from "@/lib/workshop-workflow";
+import { berlinParts } from "@/lib/booking-time";
 import { summarizeOrders, summarizeAppointments } from "@/lib/dashboard-metrics";
 import { VehicleVinLookup } from "@/components/vehicle-vin-lookup";
 import { VehicleRegistrationScan } from "@/components/vehicle-registration-scan";
@@ -54,6 +54,11 @@ import { sameRequests } from "@/lib/booking-live";
 import { createQuickSearch, type SearchHit } from "@/lib/quick-search";
 import type { Customer, Vehicle, Appointment, WorkOrder, Reminder, Inspection, InspectionPackage, StaffUser, BookingRequest, CompanySettings, UserRole, CreateKind, AppData } from "@/lib/workshop-types";
 export type { AppData } from "@/lib/workshop-types";
+
+function localDateTime(value: string) {
+  const {date,time} = berlinParts(new Date(value));
+  return date+"T"+time;
+}
 
 function ModuleLoading({error, retry}: {error?: Error | null; retry?: () => void}) {
   return error
@@ -327,17 +332,11 @@ export function WorkshopApp({ data }: { data: AppData }) {
   }, []);
 
   const updateRecord = async (kind: CreateKind, id: string, values: Record<string,string>) => {
-    if(kind==="appointment") {
-      values={...values};
-      for(const field of ["startsAt","endsAt"])if(values[field]!==undefined&&values[field]){
-        const date=new Date(values[field]);if(!Number.isFinite(date.getTime()))throw new Error("Ungültiges Datum.");values[field]=date.toISOString();
-      }
-    }
     const response = await fetch("/api/records", {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,id,values})});
     if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"Speichern fehlgeschlagen.");}
     await refreshData();
   };
-  const openAppointment=(a:Appointment)=>setEditor({kind:"appointment",id:a.id,title:"Termin bearbeiten",subtitle:a.customer.name,fields:[{name:"title",label:"Terminart",value:a.title,required:true},{name:"startsAt",label:"Beginn",type:"datetime-local",value:localDateTime(a.startsAt),required:true},{name:"endsAt",label:"Ende",type:"datetime-local",value:localDateTime(a.endsAt),required:true},{name:"notes",label:"Notizen",type:"textarea",value:a.notes}]});
+  const openAppointment=(a:Appointment)=>setEditor({kind:"appointment",id:a.id,title:"Termin bearbeiten",subtitle:a.customer.name,fields:[{name:"title",label:"Terminart",value:a.title,required:true},{name:"startsAt",label:"Beginn (Berlin)",type:"datetime-local",value:localDateTime(a.startsAt),required:true},{name:"endsAt",label:"Ende",type:"datetime-local",value:localDateTime(a.endsAt),required:true},{name:"notes",label:"Notizen",type:"textarea",value:a.notes}]});
   const openCustomer = (c: Customer) => setEditor({kind:"customer",id:c.id,title:"Kunde bearbeiten",subtitle:c.name,fields:[{name:"name",label:"Name",value:c.name,required:true},{name:"phone",label:"Telefon",value:c.phone,type:"tel"},{name:"whatsapp",label:"WhatsApp",value:c.whatsapp,type:"tel"},{name:"email",label:"E-Mail",value:c.email,type:"email"},{name:"address",label:"Adresse",value:c.address},{name:"notes",label:"Notizen",value:c.notes,type:"textarea"},{name:"gdprConsent",label:"DSGVO-Einwilligung wurde erteilt",value:c.gdprConsent,type:"checkbox"}]});
   const openVehicle = (v:Vehicle) => setEditor({kind:"vehicle",id:v.id,title:"Fahrzeug bearbeiten",subtitle:displayPlate(v.licensePlate),fields:[{name:"brand",label:"Marke",value:v.brand,required:true},{name:"model",label:"Modell",value:v.model,required:true},{name:"licensePlate",label:"Kennzeichen",value:v.licensePlate.startsWith("ANFRAGE-")?"":v.licensePlate,required:true},{name:"vin",label:"FIN / VIN",value:v.vin},{name:"hsn",label:"HSN (2.1)",value:v.hsn},{name:"tsn",label:"TSN / Code (2.2)",value:v.tsn},{name:"typeVariant",label:"Typ / Variante (D.2)",value:v.typeVariant},{name:"firstRegistration",label:"Erstzulassung (B)",value:v.firstRegistration,type:"date"},{name:"powerKw",label:"Leistung (kW)",value:v.powerKw,type:"number"},{name:"displacementCc",label:"Hubraum (cm³)",value:v.displacementCc,type:"number"},{name:"mileage",label:"Kilometerstand",value:v.mileage,type:"number",required:true},{name:"year",label:"Baujahr",value:v.year,type:"number",required:true},{name:"fuelType",label:"Kraftstoff",value:v.fuelType},{name:"engine",label:"Motor",value:v.engine},{name:"tuvDate",label:"TÜV fällig am",value:v.tuvDate,type:"date",required:true},{name:"lastOilService",label:"Letzter Ölservice",value:v.lastOilService,type:"date"},{name:"nextOilService",label:"Nächster Ölservice",value:v.nextOilService,type:"date"},{name:"notes",label:"Notizen",value:v.notes,type:"textarea"}]});
   const openOrder = (o:WorkOrder) => setEditor({kind:"order",id:o.id,title:"Auftrag bearbeiten",subtitle:o.number+" · "+displayPlate(o.vehicle.licensePlate),fields:[{name:"customerComplaint",label:"Kundenwunsch / Auftrag",value:o.customerComplaint,type:"textarea",required:true},{name:"diagnosis",label:"Diagnose",value:o.diagnosis,type:"textarea"},{name:"workPerformed",label:"Durchgeführte Arbeiten",value:o.workPerformed,type:"textarea"},{name:"laborHours",label:"Arbeitszeit (Stunden)",value:o.laborHours,type:"number",required:true},{name:"mechanicNotes",label:"Interne Notizen",value:o.mechanicNotes,type:"textarea"}]});
@@ -648,7 +647,7 @@ export function WorkshopApp({ data }: { data: AppData }) {
             )}
             {active === "customers" && <CustomerFiles key={navigationVersion} initialCustomerId={customerFileId} customers={filteredCustomers} data={appData} role={role} onEdit={openCustomer} onCreate={()=>openCreate("customer")} onDelete={id=>deleteRecord("customer",id)} onVehicle={v=>{navigateTo("vehicles");setVehicleFileId(v.id);}} onNewVehicle={context=>openCreate("vehicle",context)} onNewAppointment={context=>openCreate("appointment",context)} onNewOrder={context=>openCreate("order",context)}/>}
             {active === "vehicles" && <VehicleFiles key={navigationVersion} initialVehicleId={vehicleFileId} vehicles={filteredVehicles} data={appData} role={role} onEdit={openVehicle} onCreate={()=>openCreate("vehicle")} onDelete={id=>deleteRecord("vehicle",id)} onOpenOrder={role!=="Reception"?id=>{navigateTo("orders");setOrderFileId(id);}:undefined} onOpenPart={role!=="Reception"?id=>{navigateTo("inventory");setPartFileId(id);}:undefined} onOpenTechnical={role!=="Reception"?id=>{navigateTo("technical");setTechnicalVehicleId(id);}:undefined} onRefresh={refreshData}/>}
-            {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
+            {active === "calendar" && <WorkshopCalendar appointments={appData.appointments} openingHours={role==="Admin"?appData.settings.openingHours:null} pending={appData.bookingRequests} onCreate={startsAt=>openCreate("appointment",{startsAt})} onEdit={openAppointment} onStatusChange={(id,status)=>updateRecord("appointment",id,{status})}/>}
             {active === "orders" && <WorkshopOrders key={navigationVersion} initialOrderId={orderFileId} canCloseOrder={role==="Admin"} orders={filteredOrders} allOrders={appData.workOrders} parts={appData.parts} onOpenTechnical={id=>{navigateTo("technical");setTechnicalVehicleId(id);}} onEdit={openOrder} onMaterials={(id,values)=>updateRecord("order",id,values)} onStatusChange={(id,status)=>updateRecord("order",id,{status})} onCreate={()=>openCreate("order")} onDelete={id=>deleteRecord("order",id)}/>}
             {active === "billing" && <BillingWorkspace invoicingEnabled={appData.invoicingEnabled} invoices={appData.invoices} onCreate={type=>openCreate("invoice",{invoiceType:type})} onStatusChange={(id,status)=>updateRecord("invoice",id,{status})}/>}
             {active === "technical" && role!=="Reception" && <TechnicalWorkspace key={navigationVersion} vehicles={appData.vehicles} initialVehicleId={technicalVehicleId} parts={appData.parts} onOpenPart={id=>{navigateTo("inventory");setPartFileId(id);}} onOpenVehicle={id=>{navigateTo("vehicles");setVehicleFileId(id);}}/>}
@@ -989,7 +988,7 @@ function CreateDialog({
       title: "Neuen Termin erstellen",
       fields: [
         { name: "title", label: "Terminart" },
-        { name: "startsAt", label: "Beginn", type: "datetime-local" },
+        { name: "startsAt", label: "Beginn (Berlin)", type: "datetime-local" },
         { name: "endsAt", label: "Ende (optional)", type: "datetime-local" },
         { name: "notes", label: "Notizen" }
       ]
@@ -1067,7 +1066,6 @@ function CreateDialog({
           event.preventDefault(); if(submitting.current)return;
           const values=Object.fromEntries(new FormData(event.currentTarget)) as Record<string,string>;
           if(kind==="appointment" && values.endsAt && values.endsAt<=values.startsAt){setFormError("Das Ende muss nach dem Beginn liegen.");return;}
-          for (const key of ["startsAt","endsAt"]) if(values[key]) values[key]=new Date(values[key]).toISOString();
           submitting.current=true;setBusy(true);setFormError("");
           try{await onSubmit(values);}catch(e){setFormError(e instanceof Error?e.message:"Speichern fehlgeschlagen.");}finally{submitting.current=false;setBusy(false);}
         }}

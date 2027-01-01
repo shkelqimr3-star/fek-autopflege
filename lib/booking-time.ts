@@ -3,7 +3,7 @@ const berlinFormatter = new Intl.DateTimeFormat("sv-SE", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23"
 });
 
-function berlinParts(value: Date): { date: string; time: string } {
+export function berlinParts(value: Date): { date: string; time: string } {
   const parts = Object.fromEntries(berlinFormatter.formatToParts(value).map(p => [p.type, p.value]));
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
 }

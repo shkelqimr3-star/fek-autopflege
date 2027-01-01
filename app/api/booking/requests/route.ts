@@ -1,3 +1,4 @@
+import { checkAppointment } from "@/lib/appointment-guard";
 import { boundedJson, requestError, RequestError } from "@/lib/request-security";
 import { QUOTE_PENDING, QUOTE_DONE, QUOTE_REJECTED } from "@/lib/online-request";
 import { allocateOrderNumber } from "@/lib/order-number";
@@ -29,6 +30,8 @@ function appointmentTimes(request: any) {
 }
 
 async function createCustomerVehicleAppointment(db: any, request: any, appointmentStatus: string) {
+  const { startsAt, endsAt } = appointmentTimes(request);
+  await checkAppointment(db, startsAt, endsAt, appointmentStatus);
   const contactMatches: Record<string, string>[] = [{ phone: request.phone }];
   if (request.email) contactMatches.push({ email: request.email });
   const matches = await db.customer.findMany({ where: { OR: contactMatches }, take: 2 });
@@ -69,7 +72,6 @@ async function createCustomerVehicleAppointment(db: any, request: any, appointme
       }
     });
   }
-  const { startsAt, endsAt } = appointmentTimes(request);
   const appointment = await db.appointment.create({
     data: {
       customerId: customer.id,
@@ -98,8 +100,7 @@ export async function PATCH(request: Request) {
 
     const db = getDb();
     await db.$transaction(async (tx: Prisma.TransactionClient) => {
-      // Claim the still-pending row before any side effects. PostgreSQL
-      // rechecks the predicate after waiting for a competing row lock.
+      // A conflict rolls back the claim along with all related writes.
       const quote=action==="quote-done"||action==="quote-reject";
       const status = quote?(action==="quote-done"?QUOTE_DONE:QUOTE_REJECTED):action === "reject" ? "ABGELEHNT" : action === "confirm" ? "BESTAETIGT" : "KONVERTIERT";
       const claimed = await tx.portalRequest.updateMany({
@@ -130,7 +131,7 @@ export async function PATCH(request: Request) {
           }
         });
       }
-    }, { isolationLevel: "ReadCommitted" });
+    }, { isolationLevel: "Serializable" });
     return NextResponse.json({ ok: true });
   } catch(e) {
     if ((e as {code?:string})?.code === "P2002" || (e as {code?:string})?.code === "P2034") {

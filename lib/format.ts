@@ -9,11 +9,18 @@ const dateFormatter = new Intl.DateTimeFormat("de-DE", {
   day: "2-digit", month: "2-digit", year: "numeric"
 });
 const timeFormatter = new Intl.DateTimeFormat("de-DE", {
-  hour: "2-digit", minute: "2-digit"
+  hour: "2-digit", minute: "2-digit", timeZone:"Europe/Berlin"
 });
 
 export function formatDate(value: Date | string) {
   return dateFormatter.format(new Date(value));
+}
+
+const appointmentDay = new Intl.DateTimeFormat("de-DE", {
+  day:"2-digit", month:"2-digit", year:"numeric", timeZone:"Europe/Berlin"
+});
+export function formatAppointmentDate(value:Date | string) {
+  return appointmentDay.format(new Date(value));
 }
 
 export function formatTime(value: Date | string) {

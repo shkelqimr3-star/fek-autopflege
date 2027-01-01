@@ -32,6 +32,7 @@ export default function BookingPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const requestKey = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const changedStep = useRef(false);
   const [today, setToday] = useState("");
@@ -71,16 +72,21 @@ export default function BookingPage() {
     if (submitting.current || processingPhotos) return;
     submitting.current = true;
     setBusy(true); setError("");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(()=>controller.abort(),30000);
     try {
-      const response = await fetch("/api/booking/request", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...values, kind:quote?"quote":"appointment", services:selectedServices, photos, whatsapp:values.phone})});
+      requestKey.current ??= crypto.randomUUID();
+      const response = await fetch("/api/booking/request", {method:"POST", signal:controller.signal, headers:{"Content-Type":"application/json","Idempotency-Key":requestKey.current}, body:JSON.stringify({...values, kind:quote?"quote":"appointment", services:selectedServices, photos, whatsapp:values.phone})});
+      const result = await response.json().catch(() => null);
+      if (response.status >= 500 || !result) throw new Error();
       if (!response.ok) {
-        const result = await response.json().catch(() => ({}));
         setError(result.error || "Ihre Anfrage konnte nicht gesendet werden.");
         return;
       }
+      if (!result.id) throw new Error();
       changedStep.current = true; setDone(true);
-    } catch { setError("Die Anfrage konnte nicht gesendet werden. Bitte versuchen Sie es erneut oder rufen Sie uns an."); }
-    finally { submitting.current = false; setBusy(false); }
+    } catch { setError("Eingang nicht bestätigt. Bitte in diesem Formular unverändert erneut senden oder uns anrufen."); }
+    finally { window.clearTimeout(timeout); submitting.current = false; setBusy(false); }
   };
   const field = (name: Exclude<keyof Details, "gdprConsent">, label: string, type = "text", required = true, autoComplete?: string, placeholder?: string) => (
     <label className="fek-book-field">{label}<input name={name} type={type} required={required} min={type === "date" ? today : type==="number"?0:undefined} max={type==="number"?2000000:undefined} value={values[name]} autoComplete={autoComplete} placeholder={placeholder} onChange={e => update(name, e.target.value)}/></label>
@@ -126,14 +132,14 @@ export default function BookingPage() {
                 {field("mileage","Kilometerstand (optional)","number",false,undefined,"z. B. 125000")}
                 {!quote&&<>{field("preferredDate","Wunschdatum","date")}<AvailableTimes date={values.preferredDate} value={values.preferredTime} onChange={time=>update("preferredTime",time)}/>{field("preferredTime","Wunschuhrzeit","time")}</>}
               </div>}
-              {step===2 && <div className="fek-book-fields">
+              {step===2 && <fieldset disabled={busy} className="fek-book-fields min-w-0">
                 {field("customerName","Vor- und Nachname","text",true,"name")}
                 {field("phone","Telefonnummer","tel",true,"tel")}
                 {field("email","E-Mail (optional)","email",false,"email")}
                 <label className="fek-book-field full">{quote?"Anliegen / gewünschte Arbeiten":"Nachricht (optional)"}<textarea required={quote} maxLength={2000} rows={4} value={values.message} onChange={e=>update("message",e.target.value)} placeholder={quote?"z. B. Modelljahr, Motorisierung, Geräusche oder gewünschte Arbeiten":"Was sollen wir beachten?"}/></label>
                 <div className="full"><BookingPhotoUpload photos={photos} onChange={setPhotos} busy={busy} onProcessing={setProcessingPhotos}/></div>
                 <label className="fek-consent full"><input type="checkbox" required checked={values.gdprConsent} onChange={e=>update("gdprConsent",e.target.checked)}/><span>Ich stimme der Verarbeitung meiner Angaben zur Bearbeitung dieser Anfrage zu. <Link href="/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</Link></span></label>
-              </div>}
+              </fieldset>}
             </div>
             {error && <p className="fek-book-error" role="alert">{error}</p>}
             <div className="fek-book-controls">{step>0&&<button type="button" className="fek-book-prev" disabled={busy||processingPhotos} onClick={()=>go(step-1)}><ArrowLeft size={18}/> Zurück</button>}<button type="submit" className="fek-book-next" disabled={busy||processingPhotos}>{busy?"Wird gesendet…":step===2?"Anfrage senden":"Weiter"}{step===2?<Send size={18}/>:<ArrowRight size={18}/>}</button></div>

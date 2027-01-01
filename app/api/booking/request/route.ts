@@ -1,3 +1,4 @@
+import { recordRetryId, validRetryKey } from "@/lib/record-retry";
 import { bookingServiceLabel, bookingServiceSelection, isBookingService } from "@/lib/booking-services";
 import { QUOTE_PENDING } from "@/lib/online-request";
 import { MAX_BOOKING_BODY } from "@/lib/booking-photos";
@@ -23,7 +24,6 @@ export async function POST(request: Request) {
   const preferredDate=quote?null:berlinBookingDate(body.preferredDate||"",body.preferredTime||"");
   const selection=body.services===undefined?(isBookingService(body.serviceType)?[body.serviceType]:null):bookingServiceSelection(body.services);
   if(!selection||(!quote&&!preferredDate))throw new RequestError("Ungültiger Termin oder Service. Bitte eine eindeutige Uhrzeit wählen.");
-  if(preferredDate&&preferredDate.getTime()<=Date.now())throw new RequestError("Bitte einen Termin in der Zukunft wählen.");
   if(!Number.isSafeInteger(Number(body.mileage||0))||Number(body.mileage||0)<0||Number(body.mileage||0)>2000000)throw new RequestError("Ungültiger Kilometerstand.");
 
   const required = ["customerName", "phone", "vehicleBrand", "vehicleModel", ...(quote?["message"]:["preferredDate", "preferredTime"])];
@@ -33,35 +33,43 @@ export async function POST(request: Request) {
   }
 
   if (body.gdprConsent !== true) return NextResponse.json({ error: "Bitte bestätigen Sie den Datenschutz." }, { status: 400 });
-  if (Array.isArray(body.photos) && body.photos.length) await rateLimit("booking-photo:"+clientKey(request),3,900);
-  const photos=bookingPhotos(body.photos);
-  let db: any;
+  const key = request.headers.get("Idempotency-Key");
+  if (key !== null && !validRetryKey(key)) throw new RequestError("Ungültige Vorgangsnummer.");
+  const photos = bookingPhotos(body.photos);
+  const serviceType = bookingServiceLabel(selection);
+  const data = {
+    customerName: String(body.customerName || "").trim(),
+    phone: String(body.phone || "").trim(),
+    whatsapp: String(body.whatsapp || body.phone || "").trim(),
+    email: String(body.email || "").trim(),
+    preferredDate,
+    preferredTime: quote?null:String(body.preferredTime || "").trim(),
+    serviceType,
+    message: String(body.message || "").trim(),
+    gdprConsent: Boolean(body.gdprConsent),
+    vehicleBrand: String(body.vehicleBrand || "").trim(),
+    vehicleModel: String(body.vehicleModel || "").trim(),
+    licensePlate: String(body.licensePlate || "").trim(),
+    mileage: Number(body.mileage || 0),
+    photos: JSON.stringify(photos),
+    status: quote?QUOTE_PENDING:"ANGEFRAGT"
+  };
+  // Only the same form and the same validated request can replay a receipt.
+  // Never update a request that the workshop may already have processed.
+  const id = key ? recordRetryId("public","portalRequest",key,{payload:JSON.stringify(data)}) : undefined;
+  const db = getDb();
+  const receipt = () => db.portalRequest.findUnique({where:{id},select:{id:true}});
+  if (id && await receipt()) return NextResponse.json({id});
+  if (preferredDate && preferredDate.getTime() <= Date.now()) throw new RequestError("Bitte einen Termin in der Zukunft wählen.");
+  if (photos.length) await rateLimit("booking-photo:"+clientKey(request),3,900);
   try {
-    db = getDb();
-    const serviceType = bookingServiceLabel(selection);
-    const bookingRequest = await db.portalRequest.create({
-      data: {
-        customerName: String(body.customerName || "").trim(),
-        phone: String(body.phone || "").trim(),
-        whatsapp: String(body.whatsapp || body.phone || "").trim(),
-        email: String(body.email || "").trim(),
-        preferredDate,
-        preferredTime: quote?null:String(body.preferredTime || "").trim(),
-        serviceType,
-        message: String(body.message || "").trim(),
-        gdprConsent: Boolean(body.gdprConsent),
-        vehicleBrand: String(body.vehicleBrand || "").trim(),
-        vehicleModel: String(body.vehicleModel || "").trim(),
-        licensePlate: String(body.licensePlate || "").trim(),
-        mileage: Number(body.mileage || 0),
-        photos: JSON.stringify(photos),
-        status: quote?QUOTE_PENDING:"ANGEFRAGT"
-      }
-    });
-
-    return NextResponse.json({ id: bookingRequest.id });
-  } catch {
-    return NextResponse.json({ error: "Online-Anfragen sind momentan nicht verfügbar. Bitte kontaktieren Sie uns telefonisch oder per WhatsApp." }, { status: 503 });
+    const saved = await db.portalRequest.create({data:{...data, ...(id ? {id} : {})},select:{id:true}});
+    return NextResponse.json({id:saved.id});
+  } catch (error) {
+    if (id && (error as {code?:string})?.code === "P2002" && await receipt()) {
+      return NextResponse.json({id});
+    }
+    throw error;
   }
-  }catch(e){return requestError(e);}
+  } catch(e) { return requestError(e); }
 }

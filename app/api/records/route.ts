@@ -1,3 +1,4 @@
+import { checkAppointment } from "@/lib/appointment-guard";
 import { appointmentInputDate } from "@/lib/booking-time";
 import { normalizePartCatalogue } from "@/lib/part-catalogue";
 import { registrationDbFields } from "@/lib/vehicle-registration";
@@ -144,18 +145,15 @@ export async function POST(request: Request) {
       const endsAt=values.endsAt?appointmentInputDate(values.endsAt):new Date(startsAt!.getTime()+60*60*1000);
       if(!endsAt||endsAt<=startsAt!)invalid("Ungültiger Terminzeitraum.");
       if(values.status&&!appointmentStatuses.some(s=>s===values.status))invalid("Ungültiger Terminstatus.");
-      await db.appointment.create({
-        data: {
-          ...identity,
-          customerId: customer.id,
-          vehicleId: vehicle.id,
-          startsAt:startsAt!,
-          endsAt:endsAt!,
-          title: values.title || "Werkstatttermin",
-          notes: values.notes || "",
-          status: values.status || "ANGEFRAGT"
-        }
-      });
+      await db.$transaction(async (tx: Prisma.TransactionClient) => {
+        if (retryId && await tx.appointment.findUnique({where:{id:retryId},select:{id:true}})) return;
+        const status = values.status || "ANGEFRAGT";
+        await checkAppointment(tx, startsAt, endsAt, status);
+        await tx.appointment.create({data:{
+          ...identity, customerId:customer.id, vehicleId:vehicle.id, startsAt, endsAt,
+          title:values.title || "Werkstatttermin", notes:values.notes || "", status
+        }});
+      }, {isolationLevel:"Serializable"});
     }
 
     if (kind === "order") {
@@ -385,6 +383,12 @@ export async function PUT(request: Request) {
           data.startsAt=from;data.endsAt=to;
         }
         if(!Object.keys(data).length)invalid("Keine Änderungen.");
+        const start = data.startsAt instanceof Date ? data.startsAt : current.startsAt;
+        const end = data.endsAt instanceof Date ? data.endsAt : current.endsAt;
+        const status = values.status ?? current.status;
+        if (+start !== +current.startsAt || +end !== +current.endsAt || status !== current.status) {
+          await checkAppointment(tx, start, end, status, id);
+        }
         await tx.appointment.update({where:{id},data});
       },{isolationLevel:"Serializable"});
     }
@@ -410,6 +414,9 @@ export async function DELETE(request: Request) {
   const id = searchParams.get("id") || "";
   const permission = await requirePermission(kind);
   if (permission.error) return permission.error;
+  if ((kind === "customer" || kind === "vehicle") && permission.user?.role !== "ADMIN") {
+    return NextResponse.json({error:"Nur Admins dürfen Kunden oder Fahrzeuge löschen."},{status:403});
+  }
   const db = getDb();
   try {
     if (kind === "customer") {
